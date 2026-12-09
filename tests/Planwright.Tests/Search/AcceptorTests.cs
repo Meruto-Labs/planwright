@@ -57,9 +57,37 @@ public class AcceptorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Acceptor.Tabu(candidates: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => Acceptor.SimulatedAnnealing(startTemperature: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => Acceptor.SimulatedAnnealing(startTemperature: double.NaN));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Acceptor.SimulatedAnnealing(coolingRate: 1.0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Acceptor.SimulatedAnnealing(coolingRate: 0.0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Acceptor.SimulatedAnnealing(endTemperature: 0.0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Acceptor.SimulatedAnnealing(startTemperature: 1, endTemperature: 2));
         Assert.Throws<ArgumentOutOfRangeException>(() => Acceptor.SimulatedAnnealing(hardWeight: 0));
+    }
+
+    [Fact]
+    public void SimulatedAnnealing_TemperatureFollowsProgress()
+    {
+        Assert.Equal(100.0, SimulatedAnnealingAcceptor.Temperature(100, 0.01, 0.0), 9);
+        Assert.Equal(1.0, SimulatedAnnealingAcceptor.Temperature(100, 0.01, 0.5), 9);     // geometric: sqrt(100 × 0.01)
+        Assert.Equal(0.01, SimulatedAnnealingAcceptor.Temperature(100, 0.01, 1.0), 9);
+        Assert.Equal(0.01, SimulatedAnnealingAcceptor.Temperature(100, 0.01, 7.0), 9);    // clamped
+    }
+
+    [Fact]
+    public void SimulatedAnnealing_WithTimeLimit_ReachesOptimum()
+    {
+        var optimum = new SixShifts().BruteForceOptimum();
+        var result = Solver.Create(new SixShifts().Model).WithSeed(1).WithAcceptor(Acceptor.SimulatedAnnealing())
+            .TerminateAfter(TimeSpan.FromMilliseconds(500)).Solve();
+        Assert.Equal(optimum, result.Score);
+    }
+
+    [Fact]
+    public void SimulatedAnnealing_WithoutTimeOrStepLimit_StillSearches()
+    {
+        // No progress to follow: the schedule repeats in cycles instead.
+        var optimum = new SixShifts().BruteForceOptimum();
+        var result = Solver.Create(new SixShifts().Model).WithSeed(1).WithAcceptor(Acceptor.SimulatedAnnealing())
+            .TerminateWhenScoreReaches(optimum).TerminateAfterUnimprovedSteps(3_000_000).Solve();
+        Assert.Equal(optimum, result.Score);
     }
 
     [Fact]

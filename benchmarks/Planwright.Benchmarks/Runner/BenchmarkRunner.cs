@@ -56,7 +56,7 @@ public static class BenchmarkRunner
         return best;
     }
 
-    /// <summary>Parses "la:400", "sa:20:0.99999:50" or "tabu:7:64"; missing numbers take the library defaults.</summary>
+    /// <summary>Parses "la:400", "sa:50:0.5:200" (start temperature, end temperature, hard weight) or "tabu:7:64"; missing numbers take the library defaults.</summary>
     public static Acceptor ParseAcceptor(string text)
     {
         string[] p = text.Split(':');
@@ -68,7 +68,7 @@ public static class BenchmarkRunner
                 ? Acceptor.SimulatedAnnealing(double.Parse(p[1], inv), double.Parse(p[2], inv), long.Parse(p[3], inv))
                 : Acceptor.SimulatedAnnealing(),
             "tabu" => p.Length > 2 ? Acceptor.Tabu(int.Parse(p[1], inv), int.Parse(p[2], inv)) : Acceptor.Tabu(),
-            _ => throw new ArgumentException($"Unknown acceptor '{text}'. Use la[:history], sa[:temperature:cooling:hardWeight] or tabu[:tenure:candidates]."),
+            _ => throw new ArgumentException($"Unknown acceptor '{text}'. Use la[:history], sa[:startTemperature:endTemperature:hardWeight] or tabu[:tenure:candidates]."),
         };
     }
 

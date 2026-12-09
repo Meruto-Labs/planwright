@@ -3,7 +3,7 @@ using Planwright.Benchmarks.Nrp;
 using Planwright.Benchmarks.Runner;
 
 // Usage: --data <dir> [--instances 1-10] [--seeds 5] [--limit 300] [--out docs/benchmarks.md]
-//        [--commit <hash>] [--solvers planwright,cpsat-1,cpsat-all] [--acceptor la:400|sa:20:0.99999:50|tabu:7:64] [--note "text"]...
+//        [--commit <hash>] [--solvers planwright,cpsat-1,cpsat-all] [--acceptor la:400|sa:50:0.5:200|tabu:7:64] [--note "text"]...
 // Best known values: http://www.schedulingbenchmarks.org/nrp/ (read 2026-12-09).
 long[] bestKnownTable =
 [

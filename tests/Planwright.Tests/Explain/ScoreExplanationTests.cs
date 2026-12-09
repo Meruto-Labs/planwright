@@ -77,7 +77,7 @@ public class ScoreExplanationTests
         // Simulated annealing at a high temperature wanders, so the last step is rarely the best one.
         var model = new RandomModel(32);
         var result = Solver.Create(model.Model).WithSeed(3)
-            .WithAcceptor(Acceptor.SimulatedAnnealing(startTemperature: 1_000, coolingRate: 0.999999, hardWeight: 1))
+            .WithAcceptor(Acceptor.SimulatedAnnealing(startTemperature: 1_000, endTemperature: 900, hardWeight: 1))
             .TerminateAfterSteps(3_000).Solve();
         var assigned = TestModels.AllAssigned(model.Cells.Length);
         var scratch = ScratchEvaluator.Matches(model.Snapshot.Constraints, model.Snapshot.Entities, assigned);

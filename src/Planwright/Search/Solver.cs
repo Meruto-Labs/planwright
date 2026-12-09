@@ -154,6 +154,7 @@ public sealed class Solver<TEntity, TValue>
                 };
                 var run = _acceptor.CreateRun(bestScore);
                 long unimproved = 0;
+                double? timeProgress = null;
                 while (true)
                 {
                     if (steps >= _stepLimit || unimproved >= _unimprovedStepLimit)
@@ -173,7 +174,12 @@ public sealed class Solver<TEntity, TValue>
                         {
                             break;
                         }
+
+                        timeProgress = _timeLimit is { } limit && limit > TimeSpan.Zero ? watch.Elapsed / limit : null;
                     }
+
+                    double? stepProgress = _stepLimit is > 0 ? (double)steps / _stepLimit.Value : null;
+                    context.Progress = timeProgress > stepProgress ? timeProgress : stepProgress ?? timeProgress;
 
                     if (!run.Step(context))
                     {

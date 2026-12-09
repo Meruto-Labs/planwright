@@ -32,23 +32,25 @@ public abstract class Acceptor
 
     /// <summary>
     /// Simulated annealing: a worse move is kept with probability exp(delta / temperature), where delta is
-    /// hard difference × <paramref name="hardWeight"/> + soft difference. The temperature is multiplied by
-    /// <paramref name="coolingRate"/> after every step.
+    /// hard difference × <paramref name="hardWeight"/> + soft difference. The temperature falls geometrically
+    /// from <paramref name="startTemperature"/> to <paramref name="endTemperature"/> over the run: it follows the
+    /// elapsed share of the time limit or of the step limit, whichever is further along. Without either limit
+    /// the schedule repeats every million steps.
     /// </summary>
-    public static Acceptor SimulatedAnnealing(double startTemperature = 100.0, double coolingRate = 0.99999, long hardWeight = 1000)
+    public static Acceptor SimulatedAnnealing(double startTemperature = 100.0, double endTemperature = 0.1, long hardWeight = 1000)
     {
         if (!(startTemperature > 0) || double.IsInfinity(startTemperature))
         {
             throw new ArgumentOutOfRangeException(nameof(startTemperature), "Must be a positive number.");
         }
 
-        if (!(coolingRate > 0 && coolingRate < 1))
+        if (!(endTemperature > 0 && endTemperature <= startTemperature))
         {
-            throw new ArgumentOutOfRangeException(nameof(coolingRate), "Must be between 0 and 1, exclusive.");
+            throw new ArgumentOutOfRangeException(nameof(endTemperature), "Must be positive and not above the start temperature.");
         }
 
         ArgumentOutOfRangeException.ThrowIfLessThan(hardWeight, 1);
-        return new SimulatedAnnealingAcceptor(startTemperature, coolingRate, hardWeight);
+        return new SimulatedAnnealingAcceptor(startTemperature, endTemperature, hardWeight);
     }
 
     /// <summary>Creates fresh state for one solve.</summary>
@@ -77,6 +79,12 @@ internal sealed class SearchContext<TEntity, TValue>(
     public Xoshiro256 Rng { get; } = rng;
 
     public Move Move { get; } = new();
+
+    /// <summary>
+    /// Share of the run that is over, in [0, 1]: by time limit or step limit, whichever is further along.
+    /// Null when neither limit is set. With a time limit it is refreshed only at clock checks.
+    /// </summary>
+    public double? Progress { get; set; }
 
     /// <summary>Best score found so far in this solve.</summary>
     public HardSoftScore BestScore { get; set; }
@@ -203,19 +211,33 @@ internal sealed class TabuAcceptor(int tenure, int candidates) : Acceptor
     }
 }
 
-internal sealed class SimulatedAnnealingAcceptor(double startTemperature, double coolingRate, long hardWeight) : Acceptor
+internal sealed class SimulatedAnnealingAcceptor(double startTemperature, double endTemperature, long hardWeight) : Acceptor
 {
-    internal override AcceptorRun CreateRun(HardSoftScore initialScore) => new Run(startTemperature, coolingRate, hardWeight);
+    private const long CycleSteps = 1_000_000;
+    private const int RefreshInterval = 64;
 
-    private sealed class Run(double temperature, double coolingRate, long hardWeight) : AcceptorRun
+    /// <summary>Geometric interpolation between the start and end temperature; progress is clamped to [0, 1].</summary>
+    public static double Temperature(double start, double end, double progress) =>
+        start * Math.Pow(end / start, Math.Clamp(progress, 0.0, 1.0));
+
+    internal override AcceptorRun CreateRun(HardSoftScore initialScore) => new Run(startTemperature, endTemperature, hardWeight);
+
+    private sealed class Run(double start, double end, long hardWeight) : AcceptorRun
     {
-        private double _temperature = temperature;
+        private double _temperature;
+        private long _step;
 
         public override bool Step<TEntity, TValue>(SearchContext<TEntity, TValue> context)
         {
             if (!context.Selector.TryNext(context.Rng, context.Move))
             {
                 return false;
+            }
+
+            if (_step++ % RefreshInterval == 0)
+            {
+                double progress = context.Progress ?? (double)(_step % CycleSteps) / CycleSteps;
+                _temperature = Temperature(start, end, progress);
             }
 
             var current = context.Director.Score;
@@ -227,7 +249,6 @@ internal sealed class SimulatedAnnealingAcceptor(double startTemperature, double
                 context.Undo(context.Move);
             }
 
-            _temperature *= coolingRate;
             return true;
         }
     }
