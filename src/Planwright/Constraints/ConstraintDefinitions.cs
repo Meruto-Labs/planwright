@@ -12,6 +12,9 @@ internal abstract class ConstraintDefinition<TEntity>
     /// <summary>Adds every non-zero contribution of this constraint, computed without any cached state.</summary>
     internal abstract void EvaluateFromScratch(IReadOnlyList<TEntity> entities, bool[] assigned, List<ConstraintMatch> sink);
 
+    /// <summary>Creates the incremental state for this constraint.</summary>
+    internal abstract ConstraintState<TEntity> CreateState(IReadOnlyList<TEntity> entities);
+
     /// <summary>Wraps an exception from user code or score arithmetic so that it names this constraint.</summary>
     internal Exception Wrap(Exception exception)
     {
@@ -43,6 +46,9 @@ internal sealed class EachDefinition<TEntity>(
 {
     public HardSoftScore Contribution(TEntity entity) =>
         filter is null || filter(entity) ? weight(entity) * sign : HardSoftScore.Zero;
+
+    internal override ConstraintState<TEntity> CreateState(IReadOnlyList<TEntity> entities) =>
+        new EachState<TEntity>(this, entities);
 
     internal override void EvaluateFromScratch(IReadOnlyList<TEntity> entities, bool[] assigned, List<ConstraintMatch> sink)
     {
@@ -77,6 +83,9 @@ internal sealed class PairDefinition<TEntity, TKey>(
     /// <summary><paramref name="first"/> must be the entity with the lower index.</summary>
     public HardSoftScore Contribution(TEntity first, TEntity second) =>
         filter is null || filter(first, second) ? weight(first, second) * sign : HardSoftScore.Zero;
+
+    internal override ConstraintState<TEntity> CreateState(IReadOnlyList<TEntity> entities) =>
+        new PairState<TEntity, TKey>(this, entities);
 
     internal override void EvaluateFromScratch(IReadOnlyList<TEntity> entities, bool[] assigned, List<ConstraintMatch> sink)
     {
@@ -125,6 +134,9 @@ internal sealed class GroupDefinition<TEntity, TKey>(
     public TKey KeyOf(TEntity entity) => key(entity) ?? throw NullKey();
 
     public HardSoftScore Contribution(Group<TEntity, TKey> group) => weight(group) * sign;
+
+    internal override ConstraintState<TEntity> CreateState(IReadOnlyList<TEntity> entities) =>
+        new GroupState<TEntity, TKey>(this, entities);
 
     internal override void EvaluateFromScratch(IReadOnlyList<TEntity> entities, bool[] assigned, List<ConstraintMatch> sink)
     {
