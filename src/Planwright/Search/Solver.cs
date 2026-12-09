@@ -1,0 +1,296 @@
+using System.Diagnostics;
+
+namespace Planwright;
+
+/// <summary>Entry point for solving a <see cref="PlanningModel{TEntity,TValue}"/>.</summary>
+public static class Solver
+{
+    /// <summary>Validates the model and creates a solver for it.</summary>
+    public static Solver<TEntity, TValue> Create<TEntity, TValue>(PlanningModel<TEntity, TValue> model)
+        where TEntity : class
+        where TValue : notnull
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return new Solver<TEntity, TValue>(model.Snapshot());
+    }
+}
+
+/// <summary>
+/// Searches for the best assignment. Single-threaded. The same model, seed and step limit give the same result;
+/// with a time limit the search follows the same path but stops at a machine-dependent point.
+/// </summary>
+public sealed class Solver<TEntity, TValue>
+    where TEntity : class
+    where TValue : notnull
+{
+    private const int ClockCheckInterval = 256;
+
+    private readonly ModelSnapshot<TEntity, TValue> _model;
+    private ulong _seed;
+    private Acceptor _acceptor = Acceptor.LateAcceptance();
+    private bool _fullAssert;
+    private bool _warmStart;
+    private TimeSpan? _timeLimit;
+    private long? _stepLimit;
+    private long? _unimprovedStepLimit;
+    private HardSoftScore? _targetScore;
+    private Action<HardSoftScore, TimeSpan>? _onBest;
+
+    internal Solver(ModelSnapshot<TEntity, TValue> model) => _model = model;
+
+    public Solver<TEntity, TValue> WithSeed(ulong seed)
+    {
+        _seed = seed;
+        return this;
+    }
+
+    public Solver<TEntity, TValue> WithAcceptor(Acceptor acceptor)
+    {
+        ArgumentNullException.ThrowIfNull(acceptor);
+        _acceptor = acceptor;
+        return this;
+    }
+
+    /// <summary>
+    /// After every move, recomputes the score from scratch and compares it with the incremental score.
+    /// Very slow; meant for tests of a model. Throws <see cref="ScoreCorruptionException"/> on a difference.
+    /// </summary>
+    public Solver<TEntity, TValue> WithFullAssert()
+    {
+        _fullAssert = true;
+        return this;
+    }
+
+    public Solver<TEntity, TValue> TerminateAfter(TimeSpan limit)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, TimeSpan.Zero);
+        _timeLimit = limit;
+        return this;
+    }
+
+    /// <summary>Stops after this many search steps. A step is one evaluated move.</summary>
+    public Solver<TEntity, TValue> TerminateAfterSteps(long steps)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(steps);
+        _stepLimit = steps;
+        return this;
+    }
+
+    public Solver<TEntity, TValue> TerminateAfterUnimprovedSteps(long steps)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(steps, 1);
+        _unimprovedStepLimit = steps;
+        return this;
+    }
+
+    /// <summary>Stops as soon as the best score is at least <paramref name="target"/>.</summary>
+    public Solver<TEntity, TValue> TerminateWhenScoreReaches(HardSoftScore target)
+    {
+        _targetScore = target;
+        return this;
+    }
+
+    /// <summary>Called on the solving thread each time a better solution is found, with its score and the elapsed time.</summary>
+    public Solver<TEntity, TValue> OnBestSolutionChanged(Action<HardSoftScore, TimeSpan> callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        _onBest = callback;
+        return this;
+    }
+
+    /// <summary>Starts from the values the entities currently hold instead of running the construction heuristic.</summary>
+    internal Solver<TEntity, TValue> WarmStart()
+    {
+        _warmStart = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Runs the search. On return the entities hold the best assignment found.
+    /// At least one termination must be set.
+    /// </summary>
+    public SolveResult Solve(CancellationToken cancellationToken = default)
+    {
+        if (_timeLimit is null && _stepLimit is null && _unimprovedStepLimit is null && _targetScore is null)
+        {
+            throw new InvalidOperationException(
+                "No termination is set. Call TerminateAfter, TerminateAfterSteps, TerminateAfterUnimprovedSteps " +
+                "or TerminateWhenScoreReaches before Solve.");
+        }
+
+        var watch = Stopwatch.StartNew();
+        int[]? best = null;
+        var bestScore = HardSoftScore.Zero;
+        long steps = 0;
+        var status = SolveStatus.Completed;
+        try
+        {
+            var director = new ScoreDirector<TEntity, TValue>(_model);
+            if (_warmStart)
+            {
+                director.LoadAssignment(CurrentAssignment());
+            }
+            else if (!ConstructionHeuristic.Run(director, _model.Pinned, cancellationToken))
+            {
+                status = SolveStatus.Cancelled;
+            }
+
+            if (_fullAssert)
+            {
+                director.AssertConsistent();
+            }
+
+            best = new int[director.EntityCount];
+            SaveBest(director, best);
+            bestScore = director.Score;
+            _onBest?.Invoke(bestScore, watch.Elapsed);
+
+            var selector = new MoveSelector<TEntity, TValue>(_model, director);
+            if (status == SolveStatus.Completed && selector.HasAnyMove && !TargetReached(bestScore))
+            {
+                var context = new SearchContext<TEntity, TValue>(director, selector, new Xoshiro256(_seed), _fullAssert)
+                {
+                    BestScore = bestScore,
+                };
+                var run = _acceptor.CreateRun(bestScore);
+                long unimproved = 0;
+                while (true)
+                {
+                    if (steps >= _stepLimit || unimproved >= _unimprovedStepLimit)
+                    {
+                        break;
+                    }
+
+                    if (steps % ClockCheckInterval == 0)
+                    {
+                        if (cancellationToken.IsCancellationRequested)
+                        {
+                            status = SolveStatus.Cancelled;
+                            break;
+                        }
+
+                        if (watch.Elapsed >= _timeLimit)
+                        {
+                            break;
+                        }
+                    }
+
+                    if (!run.Step(context))
+                    {
+                        break;
+                    }
+
+                    steps++;
+                    if (director.Score > bestScore)
+                    {
+                        bestScore = director.Score;
+                        context.BestScore = bestScore;
+                        SaveBest(director, best);
+                        unimproved = 0;
+                        _onBest?.Invoke(bestScore, watch.Elapsed);
+                        if (TargetReached(bestScore))
+                        {
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        unimproved++;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Leave the entities in the last consistent state: the best assignment found, if any.
+            if (best is not null)
+            {
+                WriteToEntities(best);
+            }
+
+            throw;
+        }
+
+        WriteToEntities(best);
+        return new SolveResult(bestScore, status, steps, watch.Elapsed);
+    }
+
+    private static void SaveBest(ScoreDirector<TEntity, TValue> director, int[] best)
+    {
+        for (int i = 0; i < best.Length; i++)
+        {
+            best[i] = director.ValueIndexOf(i);
+        }
+    }
+
+    private bool TargetReached(HardSoftScore score) => _targetScore is { } target && score >= target;
+
+    private void WriteToEntities(int[] assignment)
+    {
+        for (int i = 0; i < assignment.Length; i++)
+        {
+            if (!_model.Pinned[i])
+            {
+                _model.Variable.Set(_model.Entities[i], _model.Values[assignment[i]]);
+            }
+        }
+    }
+
+    private int[] CurrentAssignment()
+    {
+        var comparer = EqualityComparer<TValue>.Default;
+        var result = new int[_model.Entities.Count];
+        for (int i = 0; i < result.Length; i++)
+        {
+            var current = _model.Variable.Get(_model.Entities[i]);
+            result[i] = -1;
+            for (int v = 0; current is not null && v < _model.Values.Count; v++)
+            {
+                if (comparer.Equals(_model.Values[v], current))
+                {
+                    result[i] = v;
+                    break;
+                }
+            }
+
+            if (result[i] < 0)
+            {
+                throw new InvalidOperationException(
+                    $"Warm start: the entity '{_model.Entities[i]}' holds a value that is not in the value list.");
+            }
+        }
+
+        return result;
+    }
+}
+
+/// <summary>The outcome of a solve.</summary>
+public sealed class SolveResult
+{
+    internal SolveResult(HardSoftScore score, SolveStatus status, long steps, TimeSpan elapsed)
+    {
+        Score = score;
+        Status = status;
+        Steps = steps;
+        Elapsed = elapsed;
+    }
+
+    /// <summary>Score of the best assignment found; the entities hold that assignment.</summary>
+    public HardSoftScore Score { get; }
+
+    public SolveStatus Status { get; }
+
+    /// <summary>Number of local search steps performed.</summary>
+    public long Steps { get; }
+
+    public TimeSpan Elapsed { get; }
+}
+
+public enum SolveStatus
+{
+    /// <summary>A termination condition was met.</summary>
+    Completed,
+
+    /// <summary>The cancellation token was signalled; the result is the best assignment found until then.</summary>
+    Cancelled,
+}

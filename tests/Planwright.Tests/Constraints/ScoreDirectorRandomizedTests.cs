@@ -22,6 +22,7 @@ internal sealed class RandomModel
     public Cell[] Cells { get; }
     public Val[] Values { get; }
     public ModelSnapshot<Cell, Val> Snapshot { get; }
+    public PlanningModel<Cell, Val> Model { get; }
 
     public RandomModel(int seed)
     {
@@ -52,7 +53,7 @@ internal sealed class RandomModel
         // Shuffle so that entity order differs from (row, day) order.
         Cells = cells.OrderBy(_ => random.Next()).ToArray();
         var values = Values;
-        Snapshot = PlanningModel.For<Cell, Val>(c => c.Value, Cells, Values)
+        Model = PlanningModel.For<Cell, Val>(c => c.Value, Cells, Values)
             .Pin(c => c.Locked)
             .Sequence(c => c.Row, c => c.Day)
             .Constraints(c =>
@@ -79,8 +80,8 @@ internal sealed class RandomModel
                     });
                 c.ForEachGroup("Unused value", key: x => x.Value).IncludingKeys(values)
                     .Penalize(g => HardSoftScore.OfSoft(g.Count == 0 ? 5 : 0));
-            })
-            .Snapshot();
+            });
+        Snapshot = Model.Snapshot();
     }
 
     public ScoreDirector<Cell, Val> NewDirector(Random random, bool assignAll)
