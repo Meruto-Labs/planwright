@@ -36,8 +36,10 @@ public static class ReportWriter
         text.AppendLine(inv, $"- System: {RuntimeInformation.OSDescription}, {RuntimeInformation.FrameworkDescription}.");
         text.AppendLine("- Data: Nurse Rostering Benchmark Instances, http://www.schedulingbenchmarks.org/nrp/ " +
                         "(Burke and Curtois, 2014, European Journal of Operational Research 237(1)). The files are not in this repository.");
-        text.AppendLine(inv, $"- Time limit per run: {input.LimitSeconds} s wall clock. Values at 10 s and 60 s are read from the same run.");
+        text.AppendLine(inv, $"- Time limit: {input.LimitSeconds} s wall clock, with checkpoints at 10 s and 60 s.");
         text.AppendLine(inv, $"- `planwright`: single-threaded, {input.Seeds} seeds, stops early when it reaches the best known value.");
+        text.AppendLine("- Planwright's search follows the time limit it is given, so each checkpoint is a separate run with that limit and the same seed.");
+        text.AppendLine("- CP-SAT does not use the limit to steer its search, so its checkpoint values are read from the trace of the full run.");
         text.AppendLine(inv, $"- `cpsat-1`: CP-SAT with one worker, {input.Seeds} seeds. `cpsat-all`: CP-SAT with all cores, one run. Both stop when optimality is proven.");
         text.AppendLine("- Every roster is checked by an independent verifier; a roster that fails the check counts as infeasible.");
         text.AppendLine("- Gap = (penalty - best known) / best known. Per instance the median over the seeds is shown; a seed without a feasible roster counts as infinitely bad.");

@@ -19,6 +19,16 @@ public class BenchmarkRunnerTests
     }
 
     [Fact]
+    public void PlanwrightLimits_OneRunPerCheckpointUpToTheLimit()
+    {
+        // The annealing schedule follows the time limit, so every checkpoint gets a run of its own.
+        Assert.Equal([10, 60, 300], BenchmarkRunner.PlanwrightLimits(TimeSpan.FromSeconds(300)).Select(t => t.TotalSeconds));
+        Assert.Equal([10, 20], BenchmarkRunner.PlanwrightLimits(TimeSpan.FromSeconds(20)).Select(t => t.TotalSeconds));
+        Assert.Equal([5], BenchmarkRunner.PlanwrightLimits(TimeSpan.FromSeconds(5)).Select(t => t.TotalSeconds));
+        Assert.Equal([10, 60], BenchmarkRunner.PlanwrightLimits(TimeSpan.FromSeconds(60)).Select(t => t.TotalSeconds));
+    }
+
+    [Fact]
     public void ParseAcceptor_AcceptsAllKinds_RejectsUnknown()
     {
         Assert.NotNull(BenchmarkRunner.ParseAcceptor("la"));
