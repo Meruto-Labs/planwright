@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Planwright.Benchmarks.Tests" />
+    <PackageReference Include="Google.OrTools" />
     <ProjectReference Include="../../src/Planwright/Planwright.csproj" />
   </ItemGroup>
 </Project>
