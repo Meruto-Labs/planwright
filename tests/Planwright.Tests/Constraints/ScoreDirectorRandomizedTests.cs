@@ -293,4 +293,58 @@ public class ScoreDirectorRandomizedTests
         Assert.Equal(HardSoftScore.Zero, director.Score);
         director.AssertConsistent();
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void GroupOrderedByThePlanningVariable_IncrementalEqualsScratch(int seed)
+    {
+        // The order of the members changes with every move, and so does the key of the second constraint.
+        var random = new Random(seed);
+        var values = Enumerable.Range(0, 4).Select(i => new Val(i)).ToArray();
+        var cells = Enumerable.Range(0, 18).Select(i => new Cell { Row = i % 3, Day = i, Value = values[0] }).ToArray();
+        var model = PlanningModel.For<Cell, Val>(c => c.Value, cells, values)
+            .Constraints(c =>
+            {
+                c.ForEachGroup("By value in row", key: x => x.Row, orderBy: x => x.Value.Id)
+                    .Penalize(g => HardSoftScore.OfSoft(Enumerable.Range(0, g.Count).Sum(i => (i + 1) * g.Members[i].Day)));
+                c.ForEachGroup("By day in value", key: x => x.Value.Id, orderBy: x => -x.Day)
+                    .Penalize(g => HardSoftScore.OfSoft(Enumerable.Range(0, g.Count).Sum(i => (i + 1) * g.Members[i].Day)));
+            });
+        var director = new ScoreDirector<Cell, Val>(model.Snapshot());
+        for (int i = 0; i < cells.Length; i++)
+        {
+            director.Assign(i, random.Next(values.Length));
+        }
+
+        director.AssertConsistent();
+        for (int round = 0; round < 1500; round++)
+        {
+            var before = director.Score;
+            var undo = new Stack<(int Entity, int Value)>();
+            director.BeginTrial();
+            for (int k = random.Next(1, 5); k > 0; k--)
+            {
+                int i = random.Next(cells.Length);
+                undo.Push((i, director.ValueIndexOf(i)));
+                director.ChangeDeferred(i, random.Next(values.Length));
+            }
+
+            director.Flush();
+            director.AssertConsistent();
+            if (random.Next(2) == 0)
+            {
+                while (undo.Count > 0)
+                {
+                    var (entity, value) = undo.Pop();
+                    director.ChangeDeferred(entity, value);
+                }
+
+                director.Rollback();
+                Assert.Equal(before, director.Score);
+                director.AssertConsistent();
+            }
+        }
+    }
 }

@@ -8,6 +8,7 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
     private readonly IReadOnlyList<TEntity> _entities;
     private readonly Dictionary<TKey, Entry> _groups = [];
     private readonly Entry?[] _entryOf;                 // group the entity was inserted into
+    private readonly int[]? _positionOf;                // ordered groups only: the entity's position in its group
     private readonly List<Entry> _dirty = [];
     private readonly List<(Entry Entry, HardSoftScore Before)> _trialLog = [];
     private bool _trial;
@@ -23,6 +24,7 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
         _entryOf = new Entry?[entities.Count];
         var order = definition.Order;
         _ordered = order is not null;
+        _positionOf = _ordered ? new int[entities.Count] : null;
         Comparison<int> memberOrder = order is null
             ? (a, b) => a.CompareTo(b)
             : (a, b) =>
@@ -71,6 +73,7 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
 
         entry.Indexes.Insert(position, entity);
         entry.Members.Insert(position, _entities[entity]);
+        RenumberFrom(entry, position);
         _entryOf[entity] = entry;
         MarkDirty(entry);
     }
@@ -201,16 +204,27 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
         int entity = _pendingEntity;
         _pendingEntity = -1;
         var entry = _entryOf[entity]!;
-        int position = Search(entry, entity);
-        if (position < 0 || entry.Indexes[position] != entity)
-        {
-            // The order was disturbed (orderBy reads the planning variable); fall back to a scan.
-            position = entry.Indexes.IndexOf(entity);
-        }
 
+        // In an ordered group the entity's new value may have changed where it sorts, so its position is remembered.
+        int position = _positionOf is null ? entry.Indexes.BinarySearch(entity) : _positionOf[entity];
         entry.Indexes.RemoveAt(position);
         entry.Members.RemoveAt(position);
+        RenumberFrom(entry, position);
         _entryOf[entity] = null;
+    }
+
+    private void RenumberFrom(Entry entry, int position)
+    {
+        if (_positionOf is null)
+        {
+            return;
+        }
+
+        var indexes = entry.Indexes;
+        for (int i = position; i < indexes.Count; i++)
+        {
+            _positionOf[indexes[i]] = i;
+        }
     }
 
     private int Search(Entry entry, int entity) =>
@@ -219,19 +233,15 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
     /// <summary>True when the entity, with its new value, still sorts between its neighbours.</summary>
     private bool StillInOrder(Entry entry, int entity)
     {
-        if (!_ordered)
+        if (_positionOf is null)
         {
             return true;                        // entity-index order never changes
         }
 
-        int position = Search(entry, entity);
-        if (position < 0 || entry.Indexes[position] != entity)
-        {
-            position = entry.Indexes.IndexOf(entity);
-        }
-
-        return (position == 0 || _memberComparer.Compare(entry.Indexes[position - 1], entity) < 0)
-               && (position == entry.Indexes.Count - 1 || _memberComparer.Compare(entity, entry.Indexes[position + 1]) < 0);
+        var indexes = entry.Indexes;
+        int position = _positionOf[entity];
+        return (position == 0 || _memberComparer.Compare(indexes[position - 1], entity) < 0)
+               && (position == indexes.Count - 1 || _memberComparer.Compare(entity, indexes[position + 1]) < 0);
     }
 
     private void MarkDirty(Entry entry)
