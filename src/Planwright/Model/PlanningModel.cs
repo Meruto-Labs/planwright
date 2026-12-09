@@ -1,0 +1,215 @@
+using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
+
+namespace Planwright;
+
+/// <summary>Entry point for describing a planning problem.</summary>
+public static class PlanningModel
+{
+    /// <summary>
+    /// Describes a problem with one entity class and one planning variable per entity.
+    /// </summary>
+    /// <param name="variable">The planning variable, for example <c>s =&gt; s.Employee</c>.</param>
+    /// <param name="entities">The entities to plan. Enumerated once.</param>
+    /// <param name="values">The values a variable may take. Enumerated once.</param>
+    public static PlanningModel<TEntity, TValue> For<TEntity, TValue>(
+        Expression<Func<TEntity, TValue>> variable,
+        IEnumerable<TEntity> entities,
+        IEnumerable<TValue> values)
+        where TEntity : class
+        where TValue : notnull
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(values);
+        return new PlanningModel<TEntity, TValue>(
+            VariableAccessor<TEntity, TValue>.From(variable), entities.ToArray(), values.ToArray());
+    }
+}
+
+/// <summary>A planning problem: entities, the value range, pins and constraints.</summary>
+public sealed class PlanningModel<TEntity, TValue>
+    where TEntity : class
+    where TValue : notnull
+{
+    private readonly VariableAccessor<TEntity, TValue> _variable;
+    private readonly TEntity[] _entities;
+    private readonly TValue[] _values;
+    private readonly List<Func<TEntity, bool>> _pins = [];
+    private Func<TEntity[], int[][]>? _rowBuilder;
+
+    internal PlanningModel(VariableAccessor<TEntity, TValue> variable, TEntity[] entities, TValue[] values)
+    {
+        _variable = variable;
+        _entities = entities;
+        _values = values;
+    }
+
+    /// <summary>
+    /// Entities for which <paramref name="isPinned"/> is true keep their current value.
+    /// Evaluated once when solving starts.
+    /// </summary>
+    public PlanningModel<TEntity, TValue> Pin(Func<TEntity, bool> isPinned)
+    {
+        ArgumentNullException.ThrowIfNull(isPinned);
+        _pins.Add(isPinned);
+        return this;
+    }
+
+    /// <summary>
+    /// Declares that entities form rows of ordered cells (for example one row per employee, ordered by day).
+    /// This enables block moves. <paramref name="row"/> and <paramref name="order"/> must not depend on the planning variable.
+    /// </summary>
+    public PlanningModel<TEntity, TValue> Sequence<TRow, TOrder>(Func<TEntity, TRow> row, Func<TEntity, TOrder> order)
+        where TRow : notnull
+        where TOrder : IComparable<TOrder>
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(order);
+        _rowBuilder = entities => BuildRows(entities, row, order);
+        return this;
+    }
+
+    internal ModelSnapshot<TEntity, TValue> Snapshot()
+    {
+        var seen = new HashSet<TEntity>(ReferenceEqualityComparer.Instance);
+        foreach (var entity in _entities)
+        {
+            if (entity is null)
+            {
+                throw new ArgumentException("The entity list contains null.");
+            }
+
+            if (!seen.Add(entity))
+            {
+                throw new ArgumentException($"The entity '{entity}' appears more than once in the entity list.");
+            }
+        }
+
+        var pinned = new bool[_entities.Length];
+        var pinnedValueIndex = new int[_entities.Length];
+        var comparer = EqualityComparer<TValue>.Default;
+        bool anyUnpinned = false;
+        for (int i = 0; i < _entities.Length; i++)
+        {
+            var entity = _entities[i];
+            pinned[i] = _pins.Any(p => p(entity));
+            pinnedValueIndex[i] = -1;
+            if (!pinned[i])
+            {
+                anyUnpinned = true;
+                continue;
+            }
+
+            var current = _variable.Get(entity);
+            int index = current is null ? -1 : Array.FindIndex(_values, v => comparer.Equals(v, current));
+            if (index < 0)
+            {
+                throw new ArgumentException(
+                    $"The pinned entity '{entity}' holds a value that is not in the value list.");
+            }
+
+            pinnedValueIndex[i] = index;
+        }
+
+        if (anyUnpinned && _values.Length == 0)
+        {
+            throw new ArgumentException("The value list is empty but there are entities to plan.");
+        }
+
+        int[][]? rows = _rowBuilder?.Invoke(_entities);
+        return new ModelSnapshot<TEntity, TValue>(_entities, _values, _variable, pinned, pinnedValueIndex, rows);
+    }
+
+    private static int[][] BuildRows<TRow, TOrder>(TEntity[] entities, Func<TEntity, TRow> row, Func<TEntity, TOrder> order)
+        where TRow : notnull
+        where TOrder : IComparable<TOrder>
+    {
+        var rowIndex = new Dictionary<TRow, int>();
+        var rows = new List<List<(TOrder Order, int Entity)>>();
+        for (int i = 0; i < entities.Length; i++)
+        {
+            var key = row(entities[i]);
+            if (!rowIndex.TryGetValue(key, out int r))
+            {
+                r = rows.Count;
+                rowIndex.Add(key, r);
+                rows.Add([]);
+            }
+
+            rows[r].Add((order(entities[i]), i));
+        }
+
+        var result = new int[rows.Count][];
+        for (int r = 0; r < rows.Count; r++)
+        {
+            var cells = rows[r];
+            cells.Sort((a, b) => a.Order.CompareTo(b.Order));
+            for (int k = 1; k < cells.Count; k++)
+            {
+                if (cells[k].Order.CompareTo(cells[k - 1].Order) == 0)
+                {
+                    throw new ArgumentException(
+                        $"Sequence: two entities in the same row share the order value '{cells[k].Order}'.");
+                }
+            }
+
+            result[r] = cells.Select(c => c.Entity).ToArray();
+        }
+
+        return result;
+    }
+}
+
+/// <summary>A validated, frozen view of a model used by one solve.</summary>
+internal sealed class ModelSnapshot<TEntity, TValue>
+    where TEntity : class
+    where TValue : notnull
+{
+    public ModelSnapshot(
+        IReadOnlyList<TEntity> entities,
+        IReadOnlyList<TValue> values,
+        VariableAccessor<TEntity, TValue> variable,
+        bool[] pinned,
+        int[] pinnedValueIndex,
+        int[][]? rows)
+    {
+        Entities = entities;
+        Values = values;
+        Variable = variable;
+        Pinned = pinned;
+        PinnedValueIndex = pinnedValueIndex;
+        Rows = rows;
+        if (rows is not null)
+        {
+            RowOf = new int[entities.Count];
+            PositionInRow = new int[entities.Count];
+            for (int r = 0; r < rows.Length; r++)
+            {
+                for (int k = 0; k < rows[r].Length; k++)
+                {
+                    RowOf[rows[r][k]] = r;
+                    PositionInRow[rows[r][k]] = k;
+                }
+            }
+        }
+    }
+
+    public IReadOnlyList<TEntity> Entities { get; }
+
+    public IReadOnlyList<TValue> Values { get; }
+
+    public VariableAccessor<TEntity, TValue> Variable { get; }
+
+    /// <summary>Computed once when the snapshot is taken.</summary>
+    public bool[] Pinned { get; }
+
+    /// <summary>Value index of a pinned entity, otherwise -1.</summary>
+    public int[] PinnedValueIndex { get; }
+
+    /// <summary>Per row, entity indexes ordered by the sequence order; null without Sequence.</summary>
+    public int[][]? Rows { get; }
+
+    public int[]? RowOf { get; }
+
+    public int[]? PositionInRow { get; }
+}
