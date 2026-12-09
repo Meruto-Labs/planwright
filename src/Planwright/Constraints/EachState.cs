@@ -18,6 +18,22 @@ internal abstract class ConstraintState<TEntity>
     {
     }
 
+    /// <summary>Starts remembering what the next flushes replace, so that <see cref="Rollback"/> can restore it.</summary>
+    public virtual void BeginTrial()
+    {
+    }
+
+    /// <summary>Forgets the trial; the changes stay.</summary>
+    public virtual void EndTrial()
+    {
+    }
+
+    /// <summary>
+    /// Flush for the case that every change since <see cref="BeginTrial"/> was reverted: the state may put back
+    /// what it remembered instead of computing it again.
+    /// </summary>
+    public virtual void Rollback() => Flush();
+
     public abstract void Reset();
 
     public abstract void CollectMatches(List<ConstraintMatch> sink);

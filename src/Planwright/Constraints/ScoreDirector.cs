@@ -14,6 +14,7 @@ internal sealed class ScoreDirector<TEntity, TValue>
     private readonly ConstraintState<TEntity>[] _states;
     private readonly int[] _valueIndex;
     private readonly bool[] _assigned;
+    private bool _trial;
 
     public ScoreDirector(ModelSnapshot<TEntity, TValue> model)
     {
@@ -55,6 +56,8 @@ internal sealed class ScoreDirector<TEntity, TValue>
             throw new InvalidOperationException("The entity is already assigned.");
         }
 
+        EndTrial();
+
         _model.Variable.Set(_entities[entity], _model.Values[valueIndex]);
         _valueIndex[entity] = valueIndex;
         _assigned[entity] = true;
@@ -69,11 +72,67 @@ internal sealed class ScoreDirector<TEntity, TValue>
             throw new InvalidOperationException("The entity is not assigned.");
         }
 
+        EndTrial();
+        ChangeDeferred(entity, valueIndex);
+        FlushAll();
+    }
+
+    /// <summary>Marks the start of a move that <see cref="Rollback"/> may take back.</summary>
+    public void BeginTrial()
+    {
+        foreach (var state in _states)
+        {
+            state.BeginTrial();
+        }
+
+        _trial = true;
+    }
+
+    /// <summary>Changes a value without bringing the score up to date; call <see cref="Flush"/> after the last change.</summary>
+    public void ChangeDeferred(int entity, int valueIndex)
+    {
+        if (!_assigned[entity])
+        {
+            throw new InvalidOperationException("The entity is not assigned.");
+        }
+
         RetractAll(entity);
         _model.Variable.Set(_entities[entity], _model.Values[valueIndex]);
         _valueIndex[entity] = valueIndex;
         InsertAll(entity);
-        FlushAll();
+    }
+
+    public void Flush() => FlushAll();
+
+    /// <summary>
+    /// Brings the score up to date after every change since <see cref="BeginTrial"/> was reverted with
+    /// <see cref="ChangeDeferred"/>. Constraints may restore what they had instead of computing it again.
+    /// </summary>
+    public void Rollback()
+    {
+        if (!_trial)
+        {
+            FlushAll();
+            return;
+        }
+
+        _trial = false;
+        var total = HardSoftScore.Zero;
+        for (int c = 0; c < _states.Length; c++)
+        {
+            try
+            {
+                _states[c].Rollback();
+            }
+            catch (Exception exception)
+            {
+                throw _definitions[c].Wrap(exception);
+            }
+
+            total += _states[c].Score;
+        }
+
+        Score = total;
     }
 
     public void Unassign(int entity)
@@ -83,6 +142,7 @@ internal sealed class ScoreDirector<TEntity, TValue>
             throw new InvalidOperationException("The entity is not assigned.");
         }
 
+        EndTrial();
         RetractAll(entity);
         _valueIndex[entity] = -1;
         _assigned[entity] = false;
@@ -97,6 +157,7 @@ internal sealed class ScoreDirector<TEntity, TValue>
             throw new ArgumentException("One value index per entity is required.", nameof(valueIndexes));
         }
 
+        _trial = false;
         foreach (var state in _states)
         {
             state.Reset();
@@ -154,6 +215,18 @@ internal sealed class ScoreDirector<TEntity, TValue>
         }
 
         return sink;
+    }
+
+    private void EndTrial()
+    {
+        if (_trial)
+        {
+            _trial = false;
+            foreach (var state in _states)
+            {
+                state.EndTrial();
+            }
+        }
     }
 
     private void RetractAll(int entity)

@@ -9,6 +9,8 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
     private readonly Dictionary<TKey, Entry> _groups = [];
     private readonly Entry?[] _entryOf;                 // group the entity was inserted into
     private readonly List<Entry> _dirty = [];
+    private readonly List<(Entry Entry, HardSoftScore Before)> _trialLog = [];
+    private bool _trial;
     private readonly EqualityComparer<TKey> _keyComparer = EqualityComparer<TKey>.Default;
     private readonly bool _ordered;
     private int _pendingEntity = -1;                    // retracted, removal from its group not done yet
@@ -81,6 +83,12 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
             CompletePendingRemoval();
             foreach (var entry in _dirty)
             {
+                if (_trial && !entry.Logged)
+                {
+                    entry.Logged = true;
+                    _trialLog.Add((entry, entry.Contribution));
+                }
+
                 var score = Score - entry.Contribution;
                 if (entry.Indexes.Count == 0 && !entry.Included)
                 {
@@ -107,8 +115,53 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
         }
     }
 
+    public override void BeginTrial()
+    {
+        ClearTrialLog();
+        _trial = true;
+    }
+
+    public override void EndTrial()
+    {
+        ClearTrialLog();
+        _trial = false;
+    }
+
+    public override void Rollback()
+    {
+        // The members and their values are what they were at BeginTrial, so the old contributions are valid again.
+        // A dirty group that was never flushed in the trial (not logged) is computed the normal way.
+        _trial = false;
+        CompletePendingRemoval();
+        foreach (var (entry, before) in _trialLog)
+        {
+            Score = Score - entry.Contribution + before;
+            entry.Contribution = before;
+            if (entry.Dirty)
+            {
+                entry.Dirty = false;
+                _dirty.Remove(entry);
+            }
+        }
+
+        ClearTrialLog();
+        Flush();
+    }
+
+    private void ClearTrialLog()
+    {
+        foreach (var (entry, _) in _trialLog)
+        {
+            entry.Logged = false;
+        }
+
+        _trialLog.Clear();
+    }
+
     public override void Reset()
     {
+        ClearTrialLog();
+        _trial = false;
         _groups.Clear();
         _dirty.Clear();
         _pendingEntity = -1;
@@ -212,5 +265,7 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
         public HardSoftScore Contribution { get; set; }
 
         public bool Dirty { get; set; }
+
+        public bool Logged { get; set; }
     }
 }

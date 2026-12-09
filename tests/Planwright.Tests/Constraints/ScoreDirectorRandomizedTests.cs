@@ -218,4 +218,79 @@ public class ScoreDirectorRandomizedTests
             director.Change(model.RandomUnpinned(random), random.Next(model.Values.Length));
         }
     }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void TrialApplyAndRollback_IncrementalEqualsScratch(int seed)
+    {
+        var model = new RandomModel(seed);
+        var random = new Random(seed * 4241);
+        var director = model.NewDirector(random, assignAll: true);
+        for (int round = 0; round < 400; round++)
+        {
+            var scoreBefore = director.Score;
+            string matchesBefore = ScoreDirectorTests.Signature(director.Matches(), model.Cells);
+            var undo = new Stack<(int Entity, int Value)>();
+            director.BeginTrial();
+            int size = random.Next(1, 6);
+            for (int k = 0; k < size; k++)
+            {
+                int i = model.RandomUnpinned(random);
+                undo.Push((i, director.ValueIndexOf(i)));
+                director.ChangeDeferred(i, random.Next(model.Values.Length));
+            }
+
+            director.Flush();
+            director.AssertConsistent();
+            if (random.Next(3) == 0)
+            {
+                continue;                       // the move is kept
+            }
+
+            while (undo.Count > 0)
+            {
+                var (entity, value) = undo.Pop();
+                director.ChangeDeferred(entity, value);
+            }
+
+            director.Rollback();
+            Assert.Equal(scoreBefore, director.Score);
+            director.AssertConsistent();
+            Assert.Equal(matchesBefore, ScoreDirectorTests.Signature(director.Matches(), model.Cells));
+        }
+    }
+
+    [Fact]
+    public void Trial_RecomputesAGroupOncePerMove_AndNotAtAllOnRollback()
+    {
+        var values = new[] { new Val(0), new Val(1) };
+        var cells = Enumerable.Range(0, 4).Select(d => new Cell { Row = 0, Day = d, Value = values[0] }).ToArray();
+        int calls = 0;
+        var model = PlanningModel.For<Cell, Val>(c => c.Value, cells, values)
+            .Constraints(c => c.ForEachGroup("Load", key: x => x.Row).Penalize(g =>
+            {
+                calls++;
+                return HardSoftScore.OfSoft(g.Members.Sum(m => m.Value.Id));
+            }));
+        var director = new ScoreDirector<Cell, Val>(model.Snapshot());
+        for (int i = 0; i < cells.Length; i++)
+        {
+            director.Assign(i, 0);
+        }
+
+        calls = 0;
+        director.BeginTrial();
+        director.ChangeDeferred(0, 1);
+        director.ChangeDeferred(2, 1);
+        director.Flush();
+        Assert.Equal(1, calls);
+        Assert.Equal(HardSoftScore.OfSoft(-2), director.Score);
+
+        director.ChangeDeferred(2, 0);
+        director.ChangeDeferred(0, 0);
+        director.Rollback();
+        Assert.Equal(1, calls);
+        Assert.Equal(HardSoftScore.Zero, director.Score);
+        director.AssertConsistent();
+    }
 }
