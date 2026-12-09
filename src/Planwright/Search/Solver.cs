@@ -212,7 +212,13 @@ public sealed class Solver<TEntity, TValue>
         }
 
         WriteToEntities(best);
-        return new SolveResult(bestScore, status, steps, watch.Elapsed);
+
+        // Rebuild the engine state for the best assignment; the explanation comes from that state.
+        var final = new ScoreDirector<TEntity, TValue>(_model);
+        final.LoadAssignment(best);
+        var explanation = new ScoreExplanation(
+            final.Score, _model.Constraints.Select(c => c.Name).ToArray(), final.Matches());
+        return new SolveResult(bestScore, status, steps, watch.Elapsed, explanation);
     }
 
     private static void SaveBest(ScoreDirector<TEntity, TValue> director, int[] best)
@@ -267,8 +273,9 @@ public sealed class Solver<TEntity, TValue>
 /// <summary>The outcome of a solve.</summary>
 public sealed class SolveResult
 {
-    internal SolveResult(HardSoftScore score, SolveStatus status, long steps, TimeSpan elapsed)
+    internal SolveResult(HardSoftScore score, SolveStatus status, long steps, TimeSpan elapsed, ScoreExplanation explanation)
     {
+        Explanation = explanation;
         Score = score;
         Status = status;
         Steps = steps;
@@ -284,6 +291,9 @@ public sealed class SolveResult
     public long Steps { get; }
 
     public TimeSpan Elapsed { get; }
+
+    /// <summary>Which constraints the best assignment breaks or satisfies, and where.</summary>
+    public ScoreExplanation Explanation { get; }
 }
 
 public enum SolveStatus

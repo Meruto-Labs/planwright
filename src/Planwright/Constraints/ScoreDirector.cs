@@ -106,8 +106,9 @@ internal sealed class ScoreDirector<TEntity, TValue>
         {
             _valueIndex[i] = valueIndexes[i];
             _assigned[i] = valueIndexes[i] >= 0;
-            if (_assigned[i])
+            if (_assigned[i] && !_model.Pinned[i])
             {
+                // Pinned entities keep the exact object they hold.
                 _model.Variable.Set(_entities[i], _model.Values[valueIndexes[i]]);
             }
         }

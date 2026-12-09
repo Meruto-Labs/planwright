@@ -17,6 +17,40 @@ public abstract class Acceptor
         return new LateAcceptanceAcceptor(historySize);
     }
 
+    /// <summary>
+    /// Tabu search: each step samples <paramref name="candidates"/> moves and takes the best one that touches no
+    /// recently changed entity, even when it makes the score worse. Changed entities stay tabu for
+    /// <paramref name="tenure"/> steps; a move that beats the best score is always allowed.
+    /// A step evaluates up to <paramref name="candidates"/> moves, so steps are slower than with the other acceptors.
+    /// </summary>
+    public static Acceptor Tabu(int tenure = 7, int candidates = 64)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(tenure, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(candidates, 1);
+        return new TabuAcceptor(tenure, candidates);
+    }
+
+    /// <summary>
+    /// Simulated annealing: a worse move is kept with probability exp(delta / temperature), where delta is
+    /// hard difference × <paramref name="hardWeight"/> + soft difference. The temperature is multiplied by
+    /// <paramref name="coolingRate"/> after every step.
+    /// </summary>
+    public static Acceptor SimulatedAnnealing(double startTemperature = 100.0, double coolingRate = 0.99999, long hardWeight = 1000)
+    {
+        if (!(startTemperature > 0) || double.IsInfinity(startTemperature))
+        {
+            throw new ArgumentOutOfRangeException(nameof(startTemperature), "Must be a positive number.");
+        }
+
+        if (!(coolingRate > 0 && coolingRate < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(coolingRate), "Must be between 0 and 1, exclusive.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(hardWeight, 1);
+        return new SimulatedAnnealingAcceptor(startTemperature, coolingRate, hardWeight);
+    }
+
     /// <summary>Creates fresh state for one solve.</summary>
     internal abstract AcceptorRun CreateRun(HardSoftScore initialScore);
 }
@@ -102,6 +136,98 @@ internal sealed class LateAcceptanceAcceptor(int historySize) : Acceptor
                 _history[slot] = current;
             }
 
+            return true;
+        }
+    }
+}
+
+internal sealed class TabuAcceptor(int tenure, int candidates) : Acceptor
+{
+    internal override AcceptorRun CreateRun(HardSoftScore initialScore) => new Run(tenure, candidates);
+
+    private sealed class Run(int tenure, int candidates) : AcceptorRun
+    {
+        private readonly Move _best = new();
+        private long[]? _tabuUntil;
+        private long _step;
+
+        public override bool Step<TEntity, TValue>(SearchContext<TEntity, TValue> context)
+        {
+            _tabuUntil ??= new long[context.Director.EntityCount];
+            _step++;
+            bool found = false;
+            HardSoftScore bestCandidate = default;
+            for (int i = 0; i < candidates; i++)
+            {
+                if (!context.Selector.TryNext(context.Rng, context.Move))
+                {
+                    return false;
+                }
+
+                context.Apply(context.Move);
+                var score = context.Director.Score;
+                context.Undo(context.Move);
+                if ((!found || score > bestCandidate) && (score > context.BestScore || !IsTabu(context.Move)))
+                {
+                    found = true;
+                    bestCandidate = score;
+                    _best.CopyFrom(context.Move);
+                }
+            }
+
+            // When every sampled move is tabu nothing is applied; the step still counts, so tabus expire.
+            if (found)
+            {
+                context.Apply(_best);
+                for (int i = 0; i < _best.Count; i++)
+                {
+                    _tabuUntil[_best[i].Entity] = _step + tenure;
+                }
+            }
+
+            return true;
+        }
+
+        private bool IsTabu(Move move)
+        {
+            for (int i = 0; i < move.Count; i++)
+            {
+                if (_tabuUntil![move[i].Entity] >= _step)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+}
+
+internal sealed class SimulatedAnnealingAcceptor(double startTemperature, double coolingRate, long hardWeight) : Acceptor
+{
+    internal override AcceptorRun CreateRun(HardSoftScore initialScore) => new Run(startTemperature, coolingRate, hardWeight);
+
+    private sealed class Run(double temperature, double coolingRate, long hardWeight) : AcceptorRun
+    {
+        private double _temperature = temperature;
+
+        public override bool Step<TEntity, TValue>(SearchContext<TEntity, TValue> context)
+        {
+            if (!context.Selector.TryNext(context.Rng, context.Move))
+            {
+                return false;
+            }
+
+            var current = context.Director.Score;
+            context.Apply(context.Move);
+            var candidate = context.Director.Score;
+            double delta = ((double)(candidate.Hard - current.Hard) * hardWeight) + (candidate.Soft - current.Soft);
+            if (delta < 0 && context.Rng.NextDouble() >= Math.Exp(delta / _temperature))
+            {
+                context.Undo(context.Move);
+            }
+
+            _temperature *= coolingRate;
             return true;
         }
     }

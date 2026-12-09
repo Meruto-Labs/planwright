@@ -41,6 +41,15 @@ internal sealed class Move
         _assignments[Count++] = new Assignment(entity, valueIndex);
     }
 
+    public void CopyFrom(Move other)
+    {
+        Start(other.Kind);
+        for (int i = 0; i < other.Count; i++)
+        {
+            Add(other[i].Entity, other[i].ValueIndex);
+        }
+    }
+
     public void Apply<TEntity, TValue>(ScoreDirector<TEntity, TValue> director)
         where TEntity : class
         where TValue : notnull
