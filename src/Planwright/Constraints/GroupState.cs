@@ -9,6 +9,9 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
     private readonly Dictionary<TKey, Entry> _groups = [];
     private readonly Entry?[] _entryOf;                 // group the entity was inserted into
     private readonly List<Entry> _dirty = [];
+    private readonly EqualityComparer<TKey> _keyComparer = EqualityComparer<TKey>.Default;
+    private readonly bool _ordered;
+    private int _pendingEntity = -1;                    // retracted, removal from its group not done yet
     private readonly Comparer<int> _memberComparer;
 
     public GroupState(GroupDefinition<TEntity, TKey> definition, IReadOnlyList<TEntity> entities)
@@ -17,6 +20,7 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
         _entities = entities;
         _entryOf = new Entry?[entities.Count];
         var order = definition.Order;
+        _ordered = order is not null;
         Comparison<int> memberOrder = order is null
             ? (a, b) => a.CompareTo(b)
             : (a, b) =>
@@ -30,24 +34,34 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
 
     public override void Retract(int entity)
     {
-        var entry = _entryOf[entity]!;
-        int position = Find(entry, entity);
-        entry.Indexes.RemoveAt(position);
-        entry.Members.RemoveAt(position);
-        _entryOf[entity] = null;
-        MarkDirty(entry);
+        // The removal is deferred: most changes put the entity straight back into the same group (a key that
+        // does not depend on the planning variable), and then the member lists need not be touched at all.
+        CompletePendingRemoval();
+        _pendingEntity = entity;
+        MarkDirty(_entryOf[entity]!);
     }
 
     public override void Insert(int entity)
     {
         var key = _definition.KeyOf(_entities[entity]);
+        if (_pendingEntity == entity)
+        {
+            var previous = _entryOf[entity]!;
+            if (_keyComparer.Equals(previous.Key, key) && StillInOrder(previous, entity))
+            {
+                _pendingEntity = -1;
+                return;                         // same group, same position: only the recompute in Flush is needed
+            }
+        }
+
+        CompletePendingRemoval();
         if (!_groups.TryGetValue(key, out var entry))
         {
             entry = new Entry(key, included: false);
             _groups.Add(key, entry);
         }
 
-        int position = entry.Indexes.BinarySearch(entity, _memberComparer);
+        int position = Search(entry, entity);
         if (position < 0)
         {
             position = ~position;
@@ -64,13 +78,14 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
         // A change touches at most two groups; a fixed key touches one and is recomputed once.
         try
         {
+            CompletePendingRemoval();
             foreach (var entry in _dirty)
             {
                 var score = Score - entry.Contribution;
                 if (entry.Indexes.Count == 0 && !entry.Included)
                 {
+                    // An empty group that is not an included key does not exist. The entry object is kept for reuse.
                     entry.Contribution = HardSoftScore.Zero;
-                    _groups.Remove(entry.Key);
                 }
                 else
                 {
@@ -96,6 +111,7 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
     {
         _groups.Clear();
         _dirty.Clear();
+        _pendingEntity = -1;
         Array.Clear(_entryOf);
         Score = HardSoftScore.Zero;
         AddIncludedGroups();
@@ -122,11 +138,47 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
         }
     }
 
-    private int Find(Entry entry, int entity)
+    private void CompletePendingRemoval()
     {
-        int position = entry.Indexes.BinarySearch(entity, _memberComparer);
-        // The order may have been disturbed if orderBy reads the planning variable; fall back to a scan.
-        return position >= 0 && entry.Indexes[position] == entity ? position : entry.Indexes.IndexOf(entity);
+        if (_pendingEntity < 0)
+        {
+            return;
+        }
+
+        int entity = _pendingEntity;
+        _pendingEntity = -1;
+        var entry = _entryOf[entity]!;
+        int position = Search(entry, entity);
+        if (position < 0 || entry.Indexes[position] != entity)
+        {
+            // The order was disturbed (orderBy reads the planning variable); fall back to a scan.
+            position = entry.Indexes.IndexOf(entity);
+        }
+
+        entry.Indexes.RemoveAt(position);
+        entry.Members.RemoveAt(position);
+        _entryOf[entity] = null;
+    }
+
+    private int Search(Entry entry, int entity) =>
+        _ordered ? entry.Indexes.BinarySearch(entity, _memberComparer) : entry.Indexes.BinarySearch(entity);
+
+    /// <summary>True when the entity, with its new value, still sorts between its neighbours.</summary>
+    private bool StillInOrder(Entry entry, int entity)
+    {
+        if (!_ordered)
+        {
+            return true;                        // entity-index order never changes
+        }
+
+        int position = Search(entry, entity);
+        if (position < 0 || entry.Indexes[position] != entity)
+        {
+            position = entry.Indexes.IndexOf(entity);
+        }
+
+        return (position == 0 || _memberComparer.Compare(entry.Indexes[position - 1], entity) < 0)
+               && (position == entry.Indexes.Count - 1 || _memberComparer.Compare(entity, entry.Indexes[position + 1]) < 0);
     }
 
     private void MarkDirty(Entry entry)

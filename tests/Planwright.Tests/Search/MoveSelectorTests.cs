@@ -89,7 +89,7 @@ public class MoveSelectorTests
             kinds.Add(move.Kind);
         }
 
-        Assert.Equal(4, kinds.Count);
+        Assert.Equal(5, kinds.Count);
 
         var tiny = new TinyRoster();
         var snap = tiny.Model.Snapshot();
@@ -133,6 +133,32 @@ public class MoveSelectorTests
                 Assert.Equal(director.ValueIndexOf(move[k + 1].Entity), move[k].ValueIndex);
                 Assert.Equal(director.ValueIndexOf(move[k].Entity), move[k + 1].ValueIndex);
             }
+        }
+
+        Assert.True(seen > 100);
+    }
+
+    [Fact]
+    public void Selector_RowSwap_TwoCellsOfOneRowExchangeValues()
+    {
+        var (model, director, selector) = Random(10);
+        var rng = new Xoshiro256(8);
+        var move = new Move();
+        int seen = 0;
+        for (int i = 0; i < 5000; i++)
+        {
+            Assert.True(selector.TryNext(rng, move));
+            if (move.Kind != MoveKind.RowSwap)
+            {
+                continue;
+            }
+
+            seen++;
+            Assert.Equal(2, move.Count);
+            Assert.Equal(model.Cells[move[0].Entity].Row, model.Cells[move[1].Entity].Row);
+            Assert.NotEqual(move[0].Entity, move[1].Entity);
+            Assert.Equal(director.ValueIndexOf(move[1].Entity), move[0].ValueIndex);
+            Assert.Equal(director.ValueIndexOf(move[0].Entity), move[1].ValueIndex);
         }
 
         Assert.True(seen > 100);

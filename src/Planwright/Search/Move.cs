@@ -4,6 +4,7 @@ internal enum MoveKind
 {
     Change,
     Swap,
+    RowSwap,
     BlockSwap,
     BlockChange,
 }

@@ -11,6 +11,7 @@ internal sealed class MoveSelector<TEntity, TValue>
     private readonly ScoreDirector<TEntity, TValue> _director;
     private readonly bool[] _pinned;
     private readonly int[] _unpinned;
+    private readonly int[][]? _rows;
     private readonly int[][]? _cellAtRank;
     private readonly int _rankCount;
 
@@ -19,14 +20,18 @@ internal sealed class MoveSelector<TEntity, TValue>
         _director = director;
         _pinned = model.Pinned;
         _unpinned = Enumerable.Range(0, model.Entities.Count).Where(i => !model.Pinned[i]).ToArray();
+        _rows = model.Rows;
         _cellAtRank = model.CellAtRank;
         _rankCount = _cellAtRank is { Length: > 0 } ? _cellAtRank[0].Length : 0;
     }
 
     /// <summary>Percent chance of a change move; the rest up to <see cref="SwapUpTo"/> are swaps.</summary>
-    public int ChangeUpTo { get; init; } = 35;
+    public int ChangeUpTo { get; init; } = 25;
 
-    public int SwapUpTo { get; init; } = 70;
+    public int SwapUpTo { get; init; } = 45;
+
+    /// <summary>Up to here: swaps of two cells of one row, which keep the row's totals.</summary>
+    public int RowSwapUpTo { get; init; } = 70;
 
     public int BlockSwapUpTo { get; init; } = 90;
 
@@ -47,6 +52,7 @@ internal sealed class MoveSelector<TEntity, TValue>
             bool built = blocks
                 ? roll < ChangeUpTo ? Change(rng, move)
                     : roll < SwapUpTo ? Swap(rng, move)
+                    : roll < RowSwapUpTo ? RowSwap(rng, move)
                     : roll < BlockSwapUpTo ? BlockSwap(rng, move)
                     : BlockChange(rng, move)
                 : roll < 50 ? Change(rng, move) : Swap(rng, move);
@@ -87,6 +93,29 @@ internal sealed class MoveSelector<TEntity, TValue>
         }
 
         move.Start(MoveKind.Swap);
+        move.Add(a, valueB);
+        move.Add(b, valueA);
+        return true;
+    }
+
+    private bool RowSwap(Xoshiro256 rng, Move move)
+    {
+        var row = _rows![rng.NextInt(_rows.Length)];
+        if (row.Length < 2)
+        {
+            return false;
+        }
+
+        int a = row[rng.NextInt(row.Length)];
+        int b = row[rng.NextInt(row.Length)];
+        int valueA = _director.ValueIndexOf(a);
+        int valueB = _director.ValueIndexOf(b);
+        if (valueA == valueB || _pinned[a] || _pinned[b])
+        {
+            return false;
+        }
+
+        move.Start(MoveKind.RowSwap);
         move.Add(a, valueB);
         move.Add(b, valueA);
         return true;
