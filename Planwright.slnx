@@ -2,10 +2,14 @@
   <Folder Name="/src/">
     <Project Path="src/Planwright/Planwright.csproj" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Planwright.Benchmarks/Planwright.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/ShiftRostering/ShiftRostering.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Planwright.Benchmarks.Tests/Planwright.Benchmarks.Tests.csproj" />
     <Project Path="tests/Planwright.Tests/Planwright.Tests.csproj" />
   </Folder>
 </Solution>
