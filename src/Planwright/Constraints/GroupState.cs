@@ -9,7 +9,7 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
     private readonly Dictionary<TKey, Entry> _groups = [];
     private readonly Entry?[] _entryOf;                 // group the entity was inserted into
     private readonly List<Entry> _dirty = [];
-    private readonly Comparison<int> _memberOrder;
+    private readonly Comparer<int> _memberComparer;
 
     public GroupState(GroupDefinition<TEntity, TKey> definition, IReadOnlyList<TEntity> entities)
     {
@@ -17,13 +17,14 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
         _entities = entities;
         _entryOf = new Entry?[entities.Count];
         var order = definition.Order;
-        _memberOrder = order is null
+        Comparison<int> memberOrder = order is null
             ? (a, b) => a.CompareTo(b)
             : (a, b) =>
             {
                 int c = order(entities[a], entities[b]);
                 return c != 0 ? c : a.CompareTo(b);
             };
+        _memberComparer = Comparer<int>.Create(memberOrder);
         AddIncludedGroups();
     }
 
@@ -46,7 +47,7 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
             _groups.Add(key, entry);
         }
 
-        int position = entry.Indexes.BinarySearch(entity, Comparer<int>.Create(_memberOrder));
+        int position = entry.Indexes.BinarySearch(entity, _memberComparer);
         if (position < 0)
         {
             position = ~position;
@@ -123,7 +124,7 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
 
     private int Find(Entry entry, int entity)
     {
-        int position = entry.Indexes.BinarySearch(entity, Comparer<int>.Create(_memberOrder));
+        int position = entry.Indexes.BinarySearch(entity, _memberComparer);
         // The order may have been disturbed if orderBy reads the planning variable; fall back to a scan.
         return position >= 0 && entry.Indexes[position] == entity ? position : entry.Indexes.IndexOf(entity);
     }

@@ -10,6 +10,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../samples/ShiftRostering/RosterModel.cs" Link="Samples/RosterModel.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Planwright/Planwright.csproj" />
   </ItemGroup>
 </Project>

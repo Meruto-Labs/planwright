@@ -1,3 +1,95 @@
 # Planwright
 
-A planning and scheduling solver for .NET. Work in progress.
+A planning and scheduling solver for .NET. You describe the rules of your problem in plain C#;
+the solver searches for the best assignment and tells you which rules the result breaks, and where.
+
+**Status: v0, a proof of concept.** Not on NuGet yet. The API will change.
+
+## Example
+
+Assign an employee to every shift:
+
+```csharp
+var model = PlanningModel.For<Shift, Employee>(
+        variable: s => s.Employee,
+        entities: shifts,
+        values: employees)
+    .Pin(s => s.IsLocked)
+    .Constraints(c =>
+    {
+        // 1) One entity at a time
+        c.ForEach("Skill mismatch")
+            .Where(s => !s.Employee.Skills.Contains(s.RequiredSkill))
+            .Penalize(HardSoftScore.OfHard(1));
+
+        // 2) Pairs of entities that share a key
+        c.ForEachPair("Two shifts on one day", key: s => s.Employee)
+            .Where((a, b) => a.Day == b.Day)
+            .Penalize(HardSoftScore.OfHard(1));
+
+        // 3) Groups of entities that share a key
+        c.ForEachGroup("Max 5 shifts per week", key: s => (s.Employee, Week: s.Day / 7))
+            .Penalize(g => HardSoftScore.OfHard(Math.Max(0, g.Count - 5)));
+
+        c.ForEachGroup("Fair distribution", key: s => s.Employee)
+            .IncludingKeys(employees)                 // an employee with no shifts still counts
+            .Penalize(g => HardSoftScore.OfSoft(g.Count * g.Count));
+    });
+
+var result = Solver.Create(model)
+    .WithSeed(42)
+    .TerminateAfter(TimeSpan.FromSeconds(2))
+    .Solve();
+
+Console.WriteLine(result.Score);                       // for example 0hard/-222soft
+foreach (var match in result.Explanation.Matches.Where(m => m.Score.Hard < 0))
+{
+    Console.WriteLine($"{match.ConstraintName}: {string.Join(", ", match.Entities)}");
+}
+```
+
+The full program is in [samples/ShiftRostering](samples/ShiftRostering). Run it with
+`dotnet run -c Release --project samples/ShiftRostering`.
+
+## How it works
+
+- **Score.** A `HardSoftScore` has a hard and a soft part. Hard is compared first. A solution is feasible when hard is zero.
+- **Constraints** come in three shapes: per entity, per pair of entities that share a key, and per group of
+  entities that share a key. Groups can be ordered (`orderBy`) and offer `Runs(...)` for rules about consecutive members.
+- **Incremental scoring.** When a move changes one entity, only the pairs and groups that entity belongs to are recomputed.
+- **Search.** A greedy construction step, then local search with Late Acceptance (default), Tabu or Simulated Annealing.
+- **Explanation.** `result.Explanation` lists every constraint's total and every place a constraint contributed.
+
+### Rules for constraint functions
+
+Constraint functions must be **pure**: they may read only the entities they are given and data that does not change
+while solving. To check a model, run it once with `.WithFullAssert()`: after every move the score is recomputed from
+scratch and compared with the incremental score. It is slow and meant for tests.
+
+### Reproducibility
+
+The same model, seed and **step limit** (`TerminateAfterSteps`) give the same result on every machine and .NET version.
+With a time limit the search follows the same path but stops wherever the clock says, so results can differ between runs.
+
+## Limits of v0
+
+- One entity class with one planning variable.
+- The variable always has a value. Model "unassigned" or "day off" as an explicit value.
+- Single-threaded.
+- No routing or other list-shaped variables.
+
+## Benchmarks
+
+See docs/benchmarks.md (pending). No performance claims are made until measurements are published there.
+
+## Building
+
+```
+dotnet test -c Release
+```
+
+Requires the .NET SDK 10 or later. The library targets `net8.0` and `net10.0` and has no runtime dependencies.
+
+## License
+
+License: to be added before the first public release.
