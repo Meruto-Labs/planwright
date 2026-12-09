@@ -84,15 +84,25 @@ public class SolverTests
     }
 
     [Fact]
-    public void Solve_ImprovesOverConstruction()
+    public void Solve_NeverWorseThanConstruction_UsuallyBetter()
     {
-        // TinyRoster's greedy construction is already optimal, so a random model is used instead.
-        var reference = new RandomModel(20);
-        var director = new ScoreDirector<Cell, Val>(reference.Snapshot);
-        ConstructionHeuristic.Run(director, reference.Snapshot.Pinned, CancellationToken.None);
+        // TinyRoster's greedy construction is already optimal, so seeded random models are used instead.
+        // Late acceptance never ends below its starting score; a start that is a strict local optimum stays put.
+        int better = 0;
+        var log = new List<string>();
+        for (int seed = 20; seed < 30; seed++)
+        {
+            var reference = new RandomModel(seed);
+            var director = new ScoreDirector<Cell, Val>(reference.Snapshot);
+            ConstructionHeuristic.Run(director, reference.Snapshot.Pinned, CancellationToken.None);
 
-        var result = Solver.Create(new RandomModel(20).Model).WithSeed(1).TerminateAfterSteps(5_000).Solve();
-        Assert.True(result.Score > director.Score, $"{result.Score} vs construction {director.Score}");
+            var result = Solver.Create(new RandomModel(seed).Model).WithSeed(1).TerminateAfterSteps(5_000).Solve();
+            Assert.True(result.Score >= director.Score);
+            better += result.Score > director.Score ? 1 : 0;
+            log.Add($"{seed}: {director.Score} -> {result.Score}");
+        }
+
+        Assert.True(better >= 7, string.Join("; ", log));
     }
 
     [Fact]
