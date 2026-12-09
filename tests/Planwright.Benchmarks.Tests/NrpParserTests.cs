@@ -68,4 +68,18 @@ public class NrpParserTests
         Assert.Throws<FormatException>(() => NrpParser.Parse(new StringReader(head + "SECTION_COVER\n0,Z,1,1,1\n")));
         Assert.Throws<FormatException>(() => NrpParser.Parse(new StringReader(head + "SECTION_COVER\n3,D,1,1,1\n")));
     }
+
+    [DataFact(1)]
+    public void RealFiles_Instance1To10_HavePublishedSizes()
+    {
+        // weeks, employees, shift types as listed on the benchmark site
+        (int Weeks, int Employees, int Shifts)[] expected =
+            [(2, 8, 1), (2, 14, 2), (2, 20, 3), (4, 10, 2), (4, 16, 2), (4, 18, 3), (4, 20, 3), (4, 30, 4), (4, 36, 4), (4, 40, 5)];
+        for (int n = 1; n <= 10; n++)
+        {
+            var instance = BenchmarkData.Load(n);
+            Assert.Equal(expected[n - 1], (instance.HorizonDays / 7, instance.Employees.Count, instance.Shifts.Count));
+            Assert.NotEmpty(instance.Cover);
+        }
+    }
 }
