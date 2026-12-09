@@ -35,6 +35,7 @@ public sealed class PlanningModel<TEntity, TValue>
     private readonly TEntity[] _entities;
     private readonly TValue[] _values;
     private readonly List<Func<TEntity, bool>> _pins = [];
+    private readonly ConstraintBuilder<TEntity> _constraints = new();
     private Func<TEntity[], int[][]>? _rowBuilder;
 
     internal PlanningModel(VariableAccessor<TEntity, TValue> variable, TEntity[] entities, TValue[] values)
@@ -69,8 +70,25 @@ public sealed class PlanningModel<TEntity, TValue>
         return this;
     }
 
+    /// <summary>
+    /// Adds constraints. Constraint functions must be pure: they may read only the entities they are given
+    /// and data that does not change while solving.
+    /// </summary>
+    public PlanningModel<TEntity, TValue> Constraints(Action<ConstraintBuilder<TEntity>> define)
+    {
+        ArgumentNullException.ThrowIfNull(define);
+        define(_constraints);
+        return this;
+    }
+
     internal ModelSnapshot<TEntity, TValue> Snapshot()
     {
+        var constraints = _constraints.Build();
+        if (constraints.Count == 0)
+        {
+            throw new InvalidOperationException("The model has no constraints. Call Constraints(...) first.");
+        }
+
         var seen = new HashSet<TEntity>(ReferenceEqualityComparer.Instance);
         foreach (var entity in _entities)
         {
@@ -117,7 +135,7 @@ public sealed class PlanningModel<TEntity, TValue>
         }
 
         int[][]? rows = _rowBuilder?.Invoke(_entities);
-        return new ModelSnapshot<TEntity, TValue>(_entities, _values, _variable, pinned, pinnedValueIndex, rows);
+        return new ModelSnapshot<TEntity, TValue>(_entities, _values, _variable, pinned, pinnedValueIndex, rows, constraints);
     }
 
     private static int[][] BuildRows<TRow, TOrder>(TEntity[] entities, Func<TEntity, TRow> row, Func<TEntity, TOrder> order)
@@ -171,8 +189,10 @@ internal sealed class ModelSnapshot<TEntity, TValue>
         VariableAccessor<TEntity, TValue> variable,
         bool[] pinned,
         int[] pinnedValueIndex,
-        int[][]? rows)
+        int[][]? rows,
+        IReadOnlyList<ConstraintDefinition<TEntity>> constraints)
     {
+        Constraints = constraints;
         Entities = entities;
         Values = values;
         Variable = variable;
@@ -212,4 +232,6 @@ internal sealed class ModelSnapshot<TEntity, TValue>
     public int[]? RowOf { get; }
 
     public int[]? PositionInRow { get; }
+
+    public IReadOnlyList<ConstraintDefinition<TEntity>> Constraints { get; }
 }

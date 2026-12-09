@@ -8,7 +8,7 @@ public class PlanningModelTests
     public void For_PropertyVariable_GetSetRoundTrip()
     {
         var s = new Shift();
-        var snap = PlanningModel.For<Shift, Emp>(x => x.Employee, [s], [A, B]).Snapshot();
+        var snap = PlanningModel.For<Shift, Emp>(x => x.Employee, [s], [A, B]).WithAnyConstraint().Snapshot();
         snap.Variable.Set(s, B);
         Assert.Same(B, s.Employee);
         Assert.Same(B, snap.Variable.Get(s));
@@ -18,7 +18,7 @@ public class PlanningModelTests
     public void For_FieldVariable_GetSetRoundTrip()
     {
         var s = new Shift();
-        var snap = PlanningModel.For<Shift, Emp>(x => x.EmployeeField, [s], [A, B]).Snapshot();
+        var snap = PlanningModel.For<Shift, Emp>(x => x.EmployeeField, [s], [A, B]).WithAnyConstraint().Snapshot();
         snap.Variable.Set(s, A);
         Assert.Same(A, s.EmployeeField);
         Assert.Same(A, snap.Variable.Get(s));
@@ -39,7 +39,7 @@ public class PlanningModelTests
         IEnumerable<Shift> Entities() { entityRuns++; yield return new Shift(); }
         IEnumerable<Emp> Values() { valueRuns++; yield return A; }
 
-        var model = PlanningModel.For<Shift, Emp>(x => x.Employee, Entities(), Values());
+        var model = PlanningModel.For<Shift, Emp>(x => x.Employee, Entities(), Values()).WithAnyConstraint();
         model.Snapshot();
         model.Snapshot();
 
@@ -50,12 +50,12 @@ public class PlanningModelTests
     [Fact]
     public void Snapshot_EmptyValuesWithUnpinnedEntity_Throws() =>
         Assert.Throws<ArgumentException>(() =>
-            PlanningModel.For<Shift, Emp>(x => x.Employee, [new Shift()], []).Snapshot());
+            PlanningModel.For<Shift, Emp>(x => x.Employee, [new Shift()], []).WithAnyConstraint().Snapshot());
 
     [Fact]
     public void Snapshot_EmptyEntities_IsValid()
     {
-        var snap = PlanningModel.For<Shift, Emp>(x => x.Employee, [], []).Snapshot();
+        var snap = PlanningModel.For<Shift, Emp>(x => x.Employee, [], []).WithAnyConstraint().Snapshot();
         Assert.Empty(snap.Entities);
     }
 
@@ -64,7 +64,7 @@ public class PlanningModelTests
     {
         var s = new Shift();
         Assert.Throws<ArgumentException>(() =>
-            PlanningModel.For<Shift, Emp>(x => x.Employee, [s, s], [A]).Snapshot());
+            PlanningModel.For<Shift, Emp>(x => x.Employee, [s, s], [A]).WithAnyConstraint().Snapshot());
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class PlanningModelTests
         var pinned = new Shift { Locked = true, Employee = B };
         var free = new Shift();
         var snap = PlanningModel.For<Shift, Emp>(x => x.Employee, [pinned, free], [A, B])
-            .Pin(s => s.Locked).Snapshot();
+            .Pin(s => s.Locked).WithAnyConstraint().Snapshot();
         Assert.Equal([true, false], snap.Pinned);
         Assert.Equal([1, -1], snap.PinnedValueIndex);
     }
@@ -83,7 +83,7 @@ public class PlanningModelTests
     {
         var pinned = new Shift { Locked = true, Employee = new Emp("X") };
         Assert.Throws<ArgumentException>(() =>
-            PlanningModel.For<Shift, Emp>(x => x.Employee, [pinned], [A, B]).Pin(s => s.Locked).Snapshot());
+            PlanningModel.For<Shift, Emp>(x => x.Employee, [pinned], [A, B]).Pin(s => s.Locked).WithAnyConstraint().Snapshot());
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class PlanningModelTests
             new() { Skill = "r2", Day = 3 }, new() { Skill = "r1", Day = 2 }, new() { Skill = "r2", Day = 2 },
         ];
         var snap = PlanningModel.For<Shift, Emp>(x => x.Employee, e, [A, B])
-            .Sequence(s => s.Skill, s => s.Day).Snapshot();
+            .Sequence(s => s.Skill, s => s.Day).WithAnyConstraint().Snapshot();
 
         Assert.NotNull(snap.Rows);
         Assert.Equal(2, snap.Rows!.Length);
@@ -108,13 +108,13 @@ public class PlanningModelTests
 
     [Fact]
     public void Snapshot_NoSequence_RowsNull() =>
-        Assert.Null(PlanningModel.For<Shift, Emp>(x => x.Employee, [new Shift()], [A]).Snapshot().Rows);
+        Assert.Null(PlanningModel.For<Shift, Emp>(x => x.Employee, [new Shift()], [A]).WithAnyConstraint().Snapshot().Rows);
 
     [Fact]
     public void Snapshot_Sequence_DuplicateOrderInRow_Throws()
     {
         Shift[] e = [new() { Skill = "r1", Day = 1 }, new() { Skill = "r1", Day = 1 }];
         Assert.Throws<ArgumentException>(() =>
-            PlanningModel.For<Shift, Emp>(x => x.Employee, e, [A]).Sequence(s => s.Skill, s => s.Day).Snapshot());
+            PlanningModel.For<Shift, Emp>(x => x.Employee, e, [A]).Sequence(s => s.Skill, s => s.Day).WithAnyConstraint().Snapshot());
     }
 }
