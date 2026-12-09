@@ -36,7 +36,7 @@ public sealed class PlanningModel<TEntity, TValue>
     private readonly TValue[] _values;
     private readonly List<Func<TEntity, bool>> _pins = [];
     private readonly ConstraintBuilder<TEntity> _constraints = new();
-    private Func<TEntity[], int[][]>? _rowBuilder;
+    private Func<TEntity[], RowLayout>? _rowBuilder;
 
     internal PlanningModel(VariableAccessor<TEntity, TValue> variable, TEntity[] entities, TValue[] values)
     {
@@ -134,11 +134,11 @@ public sealed class PlanningModel<TEntity, TValue>
             throw new ArgumentException("The value list is empty but there are entities to plan.");
         }
 
-        int[][]? rows = _rowBuilder?.Invoke(_entities);
+        RowLayout? rows = _rowBuilder?.Invoke(_entities);
         return new ModelSnapshot<TEntity, TValue>(_entities, _values, _variable, pinned, pinnedValueIndex, rows, constraints);
     }
 
-    private static int[][] BuildRows<TRow, TOrder>(TEntity[] entities, Func<TEntity, TRow> row, Func<TEntity, TOrder> order)
+    private static RowLayout BuildRows<TRow, TOrder>(TEntity[] entities, Func<TEntity, TRow> row, Func<TEntity, TOrder> order)
         where TRow : notnull
         where TOrder : IComparable<TOrder>
     {
@@ -174,7 +174,31 @@ public sealed class PlanningModel<TEntity, TValue>
             result[r] = cells.Select(c => c.Entity).ToArray();
         }
 
-        return result;
+        // Rank of each distinct order value across all rows, so that the same range can be addressed in two rows.
+        var distinct = rows.SelectMany(cells => cells.Select(c => c.Order)).ToList();
+        distinct.Sort((a, b) => a.CompareTo(b));
+        var ranks = new List<TOrder>();
+        foreach (var value in distinct)
+        {
+            if (ranks.Count == 0 || ranks[^1].CompareTo(value) != 0)
+            {
+                ranks.Add(value);
+            }
+        }
+
+        var comparer = Comparer<TOrder>.Create((a, b) => a.CompareTo(b));
+        var cellAtRank = new int[rows.Count][];
+        for (int r = 0; r < rows.Count; r++)
+        {
+            cellAtRank[r] = new int[ranks.Count];
+            Array.Fill(cellAtRank[r], -1);
+            foreach (var (cellOrder, entity) in rows[r])
+            {
+                cellAtRank[r][ranks.BinarySearch(cellOrder, comparer)] = entity;
+            }
+        }
+
+        return new RowLayout(result, cellAtRank);
     }
 }
 
@@ -189,7 +213,7 @@ internal sealed class ModelSnapshot<TEntity, TValue>
         VariableAccessor<TEntity, TValue> variable,
         bool[] pinned,
         int[] pinnedValueIndex,
-        int[][]? rows,
+        RowLayout? layout,
         IReadOnlyList<ConstraintDefinition<TEntity>> constraints)
     {
         Constraints = constraints;
@@ -198,8 +222,9 @@ internal sealed class ModelSnapshot<TEntity, TValue>
         Variable = variable;
         Pinned = pinned;
         PinnedValueIndex = pinnedValueIndex;
-        Rows = rows;
-        if (rows is not null)
+        Rows = layout?.Rows;
+        CellAtRank = layout?.CellAtRank;
+        if (layout?.Rows is { } rows)
         {
             RowOf = new int[entities.Count];
             PositionInRow = new int[entities.Count];
@@ -229,9 +254,14 @@ internal sealed class ModelSnapshot<TEntity, TValue>
     /// <summary>Per row, entity indexes ordered by the sequence order; null without Sequence.</summary>
     public int[][]? Rows { get; }
 
+    /// <summary>Per row and per rank of the order value: the entity index, or -1 when the row has no such cell.</summary>
+    public int[][]? CellAtRank { get; }
+
     public int[]? RowOf { get; }
 
     public int[]? PositionInRow { get; }
 
     public IReadOnlyList<ConstraintDefinition<TEntity>> Constraints { get; }
 }
+
+internal sealed record RowLayout(int[][] Rows, int[][] CellAtRank);
