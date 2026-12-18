@@ -98,6 +98,8 @@ public static class ReportWriter
         }
 
         text.AppendLine("- Planwright runs on one thread. `cpsat-all` shows what CP-SAT does with every core; it does not decide the result.");
+        text.AppendLine("- With one worker CP-SAT runs a single search without the parallel helper strategies that `cpsat-all` uses. " +
+                        "The rule fixed this comparison in advance, but it is the weaker CP-SAT configuration; read the `cpsat-1` rows with that in mind.");
         text.AppendLine("- With a time limit, results depend on the machine and on what else it was doing.");
         return text.ToString();
     }

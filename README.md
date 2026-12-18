@@ -69,7 +69,8 @@ scratch and compared with the incremental score. It is slow and meant for tests.
 ### Reproducibility
 
 The same model, seed and **step limit** (`TerminateAfterSteps`) give the same result on every machine and .NET version.
-With a time limit the search follows the same path but stops wherever the clock says, so results can differ between runs.
+With only a time limit the search stops wherever the clock says, so results can differ between runs. Simulated annealing
+also cools by the clock in that case and takes a different path each run; give it a step limit when you need identical results.
 
 ## Limits of v0
 
@@ -83,7 +84,7 @@ With a time limit the search follows the same path but stops wherever the clock 
 Measured on the Nurse Rostering Benchmark Instances 1 to 10 (5 seeds, 300 s limit, one machine); the full table and method are in [docs/benchmarks.md](docs/benchmarks.md).
 
 - Planwright (one thread, simulated annealing) found a verified feasible roster on every instance with every seed, and ended a median 0% to 7.7% above the best known penalty.
-- OR-Tools CP-SAT with one worker ended behind Planwright on 8 of the 10 instances and found no feasible roster on the largest one.
+- OR-Tools CP-SAT with one worker ended behind Planwright on 8 of the 10 instances and found no feasible roster on the largest one. One worker is CP-SAT's weaker configuration: its parallel helper strategies need more workers.
 - OR-Tools CP-SAT with all 16 cores reached the best known value on 7 of the 10 instances and ended ahead of Planwright on 8 (level on one, behind on one). If you need proven optima and have the cores, use CP-SAT.
 - The model written for Planwright is not much shorter than the CP-SAT one (127 against 145 lines), so the project's own go/no-go rule, which asked for half, was not met.
 - The acceptor was tuned on these same instances; the default acceptor (Late Acceptance) does clearly worse on this problem.

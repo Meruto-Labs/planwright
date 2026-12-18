@@ -120,4 +120,15 @@ public class GoNoGoTests
         // namespace, class, {, F, "using var" statement, }  → 6
         Assert.Equal(6, LineCounter.Count(code));
     }
+
+    [Fact]
+    public void Criterion2_MissingCpSatRuns_IsNotMet()
+    {
+        // Without the other side's runs there is nothing to compare with; that must not count as a pass.
+        var records = Enumerable.Range(1, 5).Select(seed => new RunRecord(1, "planwright", seed, true, 700, 650, 620, TimeSpan.FromSeconds(1))).ToList();
+        var result = GoNoGoEvaluator.Evaluate(records, new Dictionary<int, long> { [1] = 607 }, 10, 100);
+        Assert.True(result.Criterion1);
+        Assert.False(result.Criterion2);
+        Assert.Contains(result.Notes, n => n.Contains("Instance 1") && n.Contains("cpsat-1") && n.Contains("0 of 5"));
+    }
 }

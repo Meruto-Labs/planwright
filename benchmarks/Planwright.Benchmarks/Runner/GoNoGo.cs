@@ -50,6 +50,14 @@ public static class GoNoGoEvaluator
         {
             double ours = MedianGapAt60(records, instance, "planwright", bestKnown[instance]);
             double theirs = MedianGapAt60(records, instance, "cpsat-1", bestKnown[instance]);
+            int theirRuns = records.Count(r => r.Instance == instance && r.Solver == "cpsat-1");
+            if (theirRuns < seeds)
+            {
+                // Nothing (or too little) to compare with is not a pass.
+                notes.Add($"Criterion 2: Instance {instance} has {theirRuns} of {seeds} cpsat-1 runs.");
+                continue;
+            }
+
             bool ok = !double.IsPositiveInfinity(ours)
                       && (double.IsPositiveInfinity(theirs) || ours - theirs <= MaxGapPointsBehind);
             passed += ok ? 1 : 0;

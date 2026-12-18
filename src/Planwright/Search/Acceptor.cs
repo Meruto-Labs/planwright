@@ -34,7 +34,8 @@ public abstract class Acceptor
     /// Simulated annealing: a worse move is kept with probability exp(delta / temperature), where delta is
     /// hard difference × <paramref name="hardWeight"/> + soft difference. The temperature falls geometrically
     /// from <paramref name="startTemperature"/> to <paramref name="endTemperature"/> over the run: it follows the
-    /// elapsed share of the time limit or of the step limit, whichever is further along. Without either limit
+    /// share of the step limit that is used up, or, without a step limit, the elapsed share of the time limit.
+    /// Cooling by the clock is not reproducible; set a step limit for identical results. Without either limit
     /// the schedule repeats every million steps.
     /// </summary>
     public static Acceptor SimulatedAnnealing(double startTemperature = 100.0, double endTemperature = 0.1, long hardWeight = 1000)
@@ -81,7 +82,7 @@ internal sealed class SearchContext<TEntity, TValue>(
     public Move Move { get; } = new();
 
     /// <summary>
-    /// Share of the run that is over, in [0, 1]: by time limit or step limit, whichever is further along.
+    /// Share of the run that is over, in [0, 1]: by the step limit when one is set, otherwise by the time limit.
     /// Null when neither limit is set. With a time limit it is refreshed only at clock checks.
     /// </summary>
     public double? Progress { get; set; }

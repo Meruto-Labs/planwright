@@ -13,11 +13,18 @@ public static class Solver
         ArgumentNullException.ThrowIfNull(model);
         return new Solver<TEntity, TValue>(model.Snapshot());
     }
+
+    /// <summary>
+    /// Share of the run that is over, as acceptors see it. A step limit decides whenever one is set, so that the
+    /// clock never steers a step-limited run; the elapsed share of the time limit is used only without one.
+    /// </summary>
+    internal static double? SearchProgress(double? timeShare, double? stepShare) => stepShare ?? timeShare;
 }
 
 /// <summary>
-/// Searches for the best assignment. Single-threaded. The same model, seed and step limit give the same result;
-/// with a time limit the search follows the same path but stops at a machine-dependent point.
+/// Searches for the best assignment. Single-threaded. The same model, seed and step limit give the same result.
+/// With only a time limit the search stops at a machine-dependent point, and simulated annealing, which cools
+/// by the clock in that case, also takes a different path from run to run.
 /// </summary>
 public sealed class Solver<TEntity, TValue>
     where TEntity : class
@@ -179,7 +186,7 @@ public sealed class Solver<TEntity, TValue>
                     }
 
                     double? stepProgress = _stepLimit is > 0 ? (double)steps / _stepLimit.Value : null;
-                    context.Progress = timeProgress > stepProgress ? timeProgress : stepProgress ?? timeProgress;
+                    context.Progress = Solver.SearchProgress(timeProgress, stepProgress);
 
                     if (!run.Step(context))
                     {

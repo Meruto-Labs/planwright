@@ -117,4 +117,33 @@ public class AcceptorTests
             .WithAcceptor(Acceptor.Tabu()).TerminateAfterSteps(20_000).TerminateWhenScoreReaches(optimum).Solve();
         Assert.True(tabu.Score > HardSoftScore.Zero, tabu.Score.ToString());
     }
+
+    [Fact]
+    public void SearchProgress_StepLimitDecidesWheneverItIsSet()
+    {
+        // The clock must not steer a step-limited run, or the same seed would give different results.
+        Assert.Equal(0.1, Solver.SearchProgress(timeShare: 0.9, stepShare: 0.1));
+        Assert.Equal(0.3, Solver.SearchProgress(timeShare: null, stepShare: 0.3));
+        Assert.Equal(0.9, Solver.SearchProgress(timeShare: 0.9, stepShare: null));
+        Assert.Null(Solver.SearchProgress(timeShare: null, stepShare: null));
+    }
+
+    [Fact]
+    public void SimulatedAnnealing_StepLimitWithATimeLimit_SameResultAsStepLimitAlone()
+    {
+        (string, HardSoftScore) Run(bool withTimeLimit)
+        {
+            var model = new RandomModel(41);
+            var solver = Solver.Create(model.Model).WithSeed(11).WithAcceptor(Acceptor.SimulatedAnnealing()).TerminateAfterSteps(20_000);
+            if (withTimeLimit)
+            {
+                solver.TerminateAfter(TimeSpan.FromMinutes(10));
+            }
+
+            var result = solver.Solve();
+            return (string.Join(",", model.Cells.Select(c => c.Value.Id)), result.Score);
+        }
+
+        Assert.Equal(Run(withTimeLimit: false), Run(withTimeLimit: true));
+    }
 }

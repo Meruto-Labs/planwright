@@ -36,4 +36,13 @@ public class ReportWriterTests
         Assert.Contains("1/2", report);              // feasible seeds for planwright
         Assert.Contains("infeasible", report);
     }
+
+    [Fact]
+    public void Report_SaysWhatOneWorkerMeansForCpSat()
+    {
+        string report = ReportWriter.Write(new ReportInput(
+            [], new Dictionary<int, long>(), new GoNoGo(false, false, false, []), 1, 2, 300, 5, "abc", new DateOnly(2026, 12, 18), []));
+        Assert.Contains("With one worker CP-SAT", report);
+        Assert.Contains("weaker", report);
+    }
 }
