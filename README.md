@@ -84,7 +84,7 @@ Measured on the Nurse Rostering Benchmark Instances 1 to 10 (5 seeds, 300 s limi
 
 - Planwright (one thread, simulated annealing) found a verified feasible roster on every instance with every seed, and ended a median 0% to 7.7% above the best known penalty.
 - OR-Tools CP-SAT with one worker ended behind Planwright on 8 of the 10 instances and found no feasible roster on the largest one.
-- OR-Tools CP-SAT with all 16 cores reached the best known value on 8 of the 10 instances and beat Planwright on 9. If you need proven optima and have the cores, use CP-SAT.
+- OR-Tools CP-SAT with all 16 cores reached the best known value on 7 of the 10 instances and ended ahead of Planwright on 8 (level on one, behind on one). If you need proven optima and have the cores, use CP-SAT.
 - The model written for Planwright is not much shorter than the CP-SAT one (127 against 145 lines), so the project's own go/no-go rule, which asked for half, was not met.
 - The acceptor was tuned on these same instances; the default acceptor (Late Acceptance) does clearly worse on this problem.
 
