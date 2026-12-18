@@ -3,7 +3,13 @@
 A planning and scheduling solver for .NET. You describe the rules of your problem in plain C#;
 the solver searches for the best assignment and tells you which rules the result breaks, and where.
 
-**Status: v0, a proof of concept.** Not on NuGet yet. The API will change.
+**Status: 0.1, an early release.** It works and is measured (see Benchmarks), but the API will still change before 1.0.
+
+```
+dotnet add package Planwright
+```
+
+Free to use, also commercially, under the MIT license.
 
 ## Example
 
@@ -81,7 +87,7 @@ also cools by the clock in that case and takes a different path each run; give i
 
 ## Benchmarks
 
-Measured on the Nurse Rostering Benchmark Instances 1 to 10 (5 seeds, 300 s limit, one machine); the full table and method are in [docs/benchmarks.md](docs/benchmarks.md).
+Measured on the Nurse Rostering Benchmark Instances 1 to 10 (5 seeds, 300 s limit, one machine); the full table and method are in [docs/benchmarks.md](https://github.com/Meruto-Labs/planwright/blob/main/docs/benchmarks.md).
 
 - Planwright (one thread, simulated annealing) found a verified feasible roster on every instance with every seed, and ended a median 0% to 7.7% above the best known penalty.
 - OR-Tools CP-SAT with one worker ended behind Planwright on 8 of the 10 instances and found no feasible roster on the largest one. One worker is CP-SAT's weaker configuration: its parallel helper strategies need more workers.
@@ -99,4 +105,5 @@ Requires the .NET SDK 10 or later. The library targets `net8.0` and `net10.0` an
 
 ## License
 
-License: to be added before the first public release.
+[MIT](https://github.com/Meruto-Labs/planwright/blob/main/LICENSE). The library is free and stays free: the MIT license cannot be withdrawn for a version that
+has been published. If paid offerings ever appear, they will be separate add-ons or services, not a change to this package.

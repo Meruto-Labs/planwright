@@ -1,0 +1,29 @@
+name: release
+# Publishes the package to nuget.org when a tag like v0.1.0 is pushed.
+# Uses NuGet Trusted Publishing: no long-lived API key is stored anywhere. It needs, once:
+#   1. on nuget.org, a Trusted Publishing policy for this repository and this workflow file (release.yml);
+#   2. in this repository, an Actions variable NUGET_USER holding the nuget.org user name that owns the policy.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+            11.0.x
+      - run: dotnet test -c Release
+      - run: dotnet pack src/Planwright -c Release -o artifacts -p:Version=${GITHUB_REF_NAME#v}
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - run: dotnet nuget push "artifacts/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
