@@ -20,6 +20,43 @@ public static class RunRecordCsv
             p[7].Length == 0 ? null : TimeSpan.FromSeconds(double.Parse(p[7], inv)));
     }
 
-    public static IReadOnlyList<RunRecord> ReadAll(string text) =>
-        text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l != Header).Select(Parse).ToList();
+    /// <summary>
+    /// Opens the records file for a run. Without <paramref name="resume"/> a file that already holds records is
+    /// never overwritten; with it the records are returned and new ones are appended.
+    /// </summary>
+    public static IReadOnlyList<RunRecord> Open(string path, bool resume)
+    {
+        var existing = File.Exists(path) ? ReadAll(File.ReadAllText(path)) : [];
+        if (existing.Count > 0 && !resume)
+        {
+            throw new InvalidOperationException(
+                $"{path} already holds {existing.Count} records. Pass --resume to continue that run, or choose another --out.");
+        }
+
+        if (existing.Count == 0)
+        {
+            File.WriteAllText(path, Header + "\n");
+        }
+
+        return existing;
+    }
+
+    /// <summary>Reads every record. A last line that is cut off (the run was stopped while writing it) is ignored.</summary>
+    public static IReadOnlyList<RunRecord> ReadAll(string text)
+    {
+        var lines = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l != Header).ToList();
+        var records = new List<RunRecord>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            try
+            {
+                records.Add(Parse(lines[i]));
+            }
+            catch (Exception e) when (i == lines.Count - 1 && e is FormatException or IndexOutOfRangeException)
+            {
+            }
+        }
+
+        return records;
+    }
 }

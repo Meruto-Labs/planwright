@@ -44,6 +44,8 @@ internal sealed class ScoreDirector<TEntity, TValue>
 
     public HardSoftScore Score { get; private set; }
 
+    public int GroupEntryCount => _states.Sum(s => s.GroupEntryCount);
+
     public bool IsAssigned(int entity) => _assigned[entity];
 
     /// <summary>The value index of the entity, or -1 when it is not assigned.</summary>

@@ -126,6 +126,7 @@ public sealed class Solver<TEntity, TValue>
         }
 
         var watch = Stopwatch.StartNew();
+        var before = _model.Entities.Select(_model.Variable.Get).ToArray();
         int[]? best = null;
         var bestScore = HardSoftScore.Zero;
         long steps = 0;
@@ -137,7 +138,9 @@ public sealed class Solver<TEntity, TValue>
             {
                 director.LoadAssignment(CurrentAssignment());
             }
-            else if (!ConstructionHeuristic.Run(director, _model.Pinned, cancellationToken))
+            else if (!ConstructionHeuristic.Run(
+                         director, _model.Pinned, () => cancellationToken.IsCancellationRequested || watch.Elapsed >= _timeLimit)
+                     && cancellationToken.IsCancellationRequested)
             {
                 status = SolveStatus.Cancelled;
             }
@@ -215,10 +218,21 @@ public sealed class Solver<TEntity, TValue>
         }
         catch
         {
-            // Leave the entities in the last consistent state: the best assignment found, if any.
+            // Leave the entities in the last consistent state: the best assignment found, or, when the failure came
+            // before there was one, the values they held when Solve was called.
             if (best is not null)
             {
                 WriteToEntities(best);
+            }
+            else
+            {
+                for (int i = 0; i < before.Length; i++)
+                {
+                    if (!_model.Pinned[i])
+                    {
+                        _model.Variable.Set(_model.Entities[i], before[i]);
+                    }
+                }
             }
 
             throw;

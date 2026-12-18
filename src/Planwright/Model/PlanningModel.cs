@@ -47,7 +47,7 @@ public sealed class PlanningModel<TEntity, TValue>
 
     /// <summary>
     /// Entities for which <paramref name="isPinned"/> is true keep their current value.
-    /// Evaluated once when solving starts.
+    /// Evaluated once, when <c>Solver.Create</c> is called; the value an entity holds at that moment is the pinned value.
     /// </summary>
     public PlanningModel<TEntity, TValue> Pin(Func<TEntity, bool> isPinned)
     {

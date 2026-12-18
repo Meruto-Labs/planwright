@@ -12,6 +12,7 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
     private readonly List<Entry> _dirty = [];
     private readonly List<(Entry Entry, HardSoftScore Before)> _trialLog = [];
     private bool _trial;
+    private readonly List<Entry> _emptied = [];           // candidates to forget once no trial refers to them
     private readonly EqualityComparer<TKey> _keyComparer = EqualityComparer<TKey>.Default;
     private readonly bool _ordered;
     private int _pendingEntity = -1;                    // retracted, removal from its group not done yet
@@ -95,8 +96,10 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
                 var score = Score - entry.Contribution;
                 if (entry.Indexes.Count == 0 && !entry.Included)
                 {
-                    // An empty group that is not an included key does not exist. The entry object is kept for reuse.
+                    // An empty group that is not an included key does not exist. Its entry is forgotten later,
+                    // when no trial can still put the member back.
                     entry.Contribution = HardSoftScore.Zero;
+                    _emptied.Add(entry);
                 }
                 else
                 {
@@ -116,17 +119,26 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
 
             _dirty.Clear();
         }
+
+        if (!_trial)
+        {
+            ForgetEmptied();
+        }
     }
+
+    public override int GroupEntryCount => _groups.Count;
 
     public override void BeginTrial()
     {
         ClearTrialLog();
+        ForgetEmptied();
         _trial = true;
     }
 
     public override void EndTrial()
     {
         ClearTrialLog();
+        ForgetEmptied();
         _trial = false;
     }
 
@@ -140,6 +152,11 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
         {
             Score = Score - entry.Contribution + before;
             entry.Contribution = before;
+            if (entry.Indexes.Count == 0 && !entry.Included)
+            {
+                _emptied.Add(entry);            // a group the undone move had created
+            }
+
             if (entry.Dirty)
             {
                 entry.Dirty = false;
@@ -149,6 +166,20 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
 
         ClearTrialLog();
         Flush();
+    }
+
+    private void ForgetEmptied()
+    {
+        foreach (var entry in _emptied)
+        {
+            if (entry.Indexes.Count == 0 && !entry.Dirty && !entry.Logged
+                && _groups.TryGetValue(entry.Key, out var current) && ReferenceEquals(current, entry))
+            {
+                _groups.Remove(entry.Key);
+            }
+        }
+
+        _emptied.Clear();
     }
 
     private void ClearTrialLog()
@@ -166,6 +197,7 @@ internal sealed class GroupState<TEntity, TKey> : ConstraintState<TEntity>
         ClearTrialLog();
         _trial = false;
         _groups.Clear();
+        _emptied.Clear();
         _dirty.Clear();
         _pendingEntity = -1;
         Array.Clear(_entryOf);

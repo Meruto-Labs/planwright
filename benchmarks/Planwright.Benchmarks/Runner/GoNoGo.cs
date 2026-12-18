@@ -23,6 +23,10 @@ public static class GoNoGoEvaluator
 {
     public const double MaxGapPointsBehind = 10.0;
 
+    /// <summary>The verdict is decided on instances 1 to 10 only; larger instances are reported but do not count.</summary>
+    public static IReadOnlyDictionary<int, long> DecisionSet(IReadOnlyDictionary<int, long> bestKnown) =>
+        bestKnown.Where(b => b.Key is >= 1 and <= 10).ToDictionary(b => b.Key, b => b.Value);
+
     /// <param name="bestKnown">Best known penalty per instance of the decision set.</param>
     /// <param name="seeds">Number of Planwright seeds required per instance.</param>
     public static GoNoGo Evaluate(

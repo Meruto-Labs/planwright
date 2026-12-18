@@ -33,4 +33,29 @@ public class RunRecordCsvTests
         Assert.Single(records);
         Assert.Equal(466, records[0].PenaltyAt300);
     }
+
+    [Fact]
+    public void ReadAll_IgnoresAHalfWrittenLastLine()
+    {
+        var records = RunRecordCsv.ReadAll(RunRecordCsv.Header + "\n9,planwright,4,True,617,491,466,0.176\n9,cpsat-1,4,Tr");
+        Assert.Single(records);
+    }
+
+    [Fact]
+    public void Open_ExistingRecordsWithoutResume_Refuses()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".csv");
+        try
+        {
+            Assert.Empty(RunRecordCsv.Open(path, resume: false));
+            File.AppendAllText(path, "9,planwright,4,True,617,491,466,0.176\n");
+            var exception = Assert.Throws<InvalidOperationException>(() => RunRecordCsv.Open(path, resume: false));
+            Assert.Contains("--resume", exception.Message);
+            Assert.Single(RunRecordCsv.Open(path, resume: true));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

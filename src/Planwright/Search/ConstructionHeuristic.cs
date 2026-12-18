@@ -6,16 +6,22 @@ namespace Planwright;
 /// </summary>
 internal static class ConstructionHeuristic
 {
-    /// <summary>
-    /// Returns false when cancelled. The assignment is complete either way: after cancellation the
-    /// remaining entities take the first value without evaluation.
-    /// </summary>
     public static bool Run<TEntity, TValue>(
         ScoreDirector<TEntity, TValue> director, bool[] pinned, CancellationToken cancellationToken)
         where TEntity : class
+        where TValue : notnull =>
+        Run(director, pinned, () => cancellationToken.IsCancellationRequested);
+
+    /// <summary>
+    /// Returns false when <paramref name="stop"/> asked it to stop (cancellation or the time limit). The assignment
+    /// is complete either way: after a stop the remaining entities take the first value without evaluation.
+    /// </summary>
+    public static bool Run<TEntity, TValue>(
+        ScoreDirector<TEntity, TValue> director, bool[] pinned, Func<bool> stop)
+        where TEntity : class
         where TValue : notnull
     {
-        bool cancelled = false;
+        bool stopped = false;
         for (int entity = 0; entity < director.EntityCount; entity++)
         {
             if (pinned[entity] || director.IsAssigned(entity))
@@ -23,9 +29,9 @@ internal static class ConstructionHeuristic
                 continue;
             }
 
-            cancelled = cancelled || cancellationToken.IsCancellationRequested;
+            stopped = stopped || stop();
             int best = 0;
-            if (!cancelled)
+            if (!stopped)
             {
                 HardSoftScore bestScore = default;
                 for (int value = 0; value < director.ValueCount; value++)
@@ -44,6 +50,6 @@ internal static class ConstructionHeuristic
             director.Assign(entity, best);
         }
 
-        return !cancelled;
+        return !stopped;
     }
 }

@@ -78,6 +78,12 @@ The same model, seed and **step limit** (`TerminateAfterSteps`) give the same re
 With only a time limit the search stops wherever the clock says, so results can differ between runs. Simulated annealing
 also cools by the clock in that case and takes a different path each run; give it a step limit when you need identical results.
 
+### Choosing an acceptor
+
+The default is Late Acceptance, which needs no tuning and does not depend on the size of your scores. On the rostering
+benchmark below, simulated annealing was clearly better: `.WithAcceptor(Acceptor.SimulatedAnnealing(50, 0.2, 1000))`. Its
+temperatures are in units of your soft score, so try it when the default stalls and adjust them to your weights.
+
 ## Limits of v0
 
 - One entity class with one planning variable.

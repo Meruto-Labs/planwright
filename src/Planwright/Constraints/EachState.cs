@@ -34,6 +34,9 @@ internal abstract class ConstraintState<TEntity>
     /// </summary>
     public virtual void Rollback() => Flush();
 
+    /// <summary>Number of group entries this state holds; zero for states without groups.</summary>
+    public virtual int GroupEntryCount => 0;
+
     public abstract void Reset();
 
     public abstract void CollectMatches(List<ConstraintMatch> sink);

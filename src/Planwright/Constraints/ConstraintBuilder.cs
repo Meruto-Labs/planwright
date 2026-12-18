@@ -223,7 +223,16 @@ public sealed class GroupConstraint<TEntity, TKey> : PendingConstraint<TEntity>
     public GroupConstraint<TEntity, TKey> IncludingKeys(IEnumerable<TKey> keys)
     {
         ArgumentNullException.ThrowIfNull(keys);
-        _includedKeys.AddRange(keys);
+        foreach (var key in keys)
+        {
+            if (key is null)
+            {
+                throw new ArgumentException($"Constraint '{Name}': IncludingKeys contains a null key.", nameof(keys));
+            }
+
+            _includedKeys.Add(key);
+        }
+
         return this;
     }
 

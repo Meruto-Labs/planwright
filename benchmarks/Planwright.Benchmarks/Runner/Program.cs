@@ -42,15 +42,17 @@ notes.Insert(0, $"Planwright acceptor: `{acceptorText}` (la = Late Acceptance, s
 var records = new List<RunRecord>();
 var bestKnown = new Dictionary<int, long>();
 string csvPath = Path.ChangeExtension(outPath, ".csv");
-if (args.Contains("--resume") && File.Exists(csvPath))
+try
 {
-    records.AddRange(RunRecordCsv.ReadAll(File.ReadAllText(csvPath)));
-    Console.WriteLine($"Resuming: {records.Count} records kept.");
+    records.AddRange(RunRecordCsv.Open(csvPath, args.Contains("--resume")));
 }
-else
+catch (InvalidOperationException refused)
 {
-    File.WriteAllText(csvPath, RunRecordCsv.Header + "\n");
+    Console.Error.WriteLine(refused.Message);
+    return 2;
 }
+
+Console.WriteLine($"{records.Count} records kept.");
 
 bool Done(int instance, string solver, int seed) => records.Any(r => r.Instance == instance && r.Solver == solver && r.Seed == seed);
 
@@ -93,7 +95,7 @@ for (int number = first; number <= last; number++)
 string source = Path.Combine(AppContext.BaseDirectory, "ModelSources");
 int planwrightLines = LineCounter.Count(File.ReadAllText(Path.Combine(source, "NrpPlanwrightModel.cs")));
 int cpSatLines = LineCounter.Count(File.ReadAllText(Path.Combine(source, "NrpCpSatModel.cs")));
-var goNoGo = GoNoGoEvaluator.Evaluate(records, bestKnown, planwrightLines, cpSatLines, seeds);
+var goNoGo = GoNoGoEvaluator.Evaluate(records, GoNoGoEvaluator.DecisionSet(bestKnown), planwrightLines, cpSatLines, seeds);
 File.WriteAllText(outPath, ReportWriter.Write(new ReportInput(
     records, bestKnown, goNoGo, planwrightLines, cpSatLines, limitSeconds, seeds,
     Option("--commit") ?? "unknown", DateOnly.FromDateTime(DateTime.Now), notes)));

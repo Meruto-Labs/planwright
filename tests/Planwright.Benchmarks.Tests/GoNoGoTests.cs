@@ -131,4 +131,11 @@ public class GoNoGoTests
         Assert.False(result.Criterion2);
         Assert.Contains(result.Notes, n => n.Contains("Instance 1") && n.Contains("cpsat-1") && n.Contains("0 of 5"));
     }
+
+    [Fact]
+    public void DecisionSet_IsInstances1To10Only()
+    {
+        var all = Enumerable.Range(1, 24).ToDictionary(n => n, n => (long)n * 100);
+        Assert.Equal(Enumerable.Range(1, 10), GoNoGoEvaluator.DecisionSet(all).Keys.Order());
+    }
 }
