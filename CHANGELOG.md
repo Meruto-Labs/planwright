@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- No code changes. The README opens with a quick start that can be pasted and run; two new samples (QuickStart, ServiceDispatch).
+
 ## 0.1.1
 
 - Targets .NET 8, 9, 10 and 11; the tests run on all four.

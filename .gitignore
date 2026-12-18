@@ -6,3 +6,4 @@ artifacts/
 .vs/
 benchmarks/data/
 BenchmarkDotNet.Artifacts/
+drafts/

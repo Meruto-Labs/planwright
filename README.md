@@ -11,9 +11,70 @@ dotnet add package Planwright
 
 Works on .NET 8, 9, 10 and 11. Free to use, also commercially, under the MIT license.
 
-## Example
+## Quick start
 
-Assign an employee to every shift:
+Create a console project, add the package, and replace `Program.cs` with this:
+
+```csharp
+using Planwright;
+
+// Six service jobs, three technicians. A job needs a skill and takes one hour of the day.
+var techs = new[]
+{
+    new Tech("Ada", ["heating", "cooling"]), new Tech("Bora", ["cooling"]), new Tech("Cem", ["heating", "appliances"]),
+};
+var jobs = new[]
+{
+    new Job("J1", 9, "heating"), new Job("J2", 9, "cooling"), new Job("J3", 10, "appliances"),
+    new Job("J4", 10, "cooling"), new Job("J5", 11, "heating"), new Job("J6", 11, "heating"),
+};
+
+var model = PlanningModel.For<Job, Tech>(j => j.Tech, jobs, techs)
+    .Constraints(c =>
+    {
+        c.ForEach("Missing skill").Where(j => !j.Tech.Skills.Contains(j.Skill)).Penalize(HardSoftScore.OfHard(1));
+        c.ForEachPair("Two jobs at once", key: j => j.Tech).Where((a, b) => a.Hour == b.Hour).Penalize(HardSoftScore.OfHard(1));
+        c.ForEachGroup("Even workload", key: j => j.Tech).Penalize(g => HardSoftScore.OfSoft(g.Count * g.Count));
+    });
+
+var result = Solver.Create(model).WithSeed(1).TerminateAfter(TimeSpan.FromSeconds(1)).Solve();
+
+Console.WriteLine(result.Score);                                    // 0hard/-12soft
+foreach (var job in jobs)
+{
+    Console.WriteLine($"{job.Id} at {job.Hour}:00 -> {job.Tech.Name}");
+}
+
+foreach (var rule in result.Explanation.Constraints)
+{
+    Console.WriteLine($"{rule.Name}: {rule.Score}");
+}
+
+record Tech(string Name, string[] Skills);
+
+record Job(string Id, int Hour, string Skill)
+{
+    public Tech Tech { get; set; } = null!;                         // the solver fills this in
+}
+```
+
+It prints the score, who does which job, and how much each rule costs:
+
+```
+0hard/-12soft
+J1 at 9:00 -> Ada
+J2 at 9:00 -> Bora
+...
+Missing skill: 0hard/0soft
+Two jobs at once: 0hard/0soft
+Even workload: 0hard/-12soft
+```
+
+`0hard` means no hard rule is broken. The soft part is what is left to pay: here two jobs each, 3 × 2² = 12.
+
+## A larger example
+
+Assign an employee to every shift, with pinned shifts, weekly limits and a fairness rule:
 
 ```csharp
 var model = PlanningModel.For<Shift, Employee>(
@@ -54,8 +115,14 @@ foreach (var match in result.Explanation.Matches.Where(m => m.Score.Hard < 0))
 }
 ```
 
-The full program is in [samples/ShiftRostering](samples/ShiftRostering). Run it with
-`dotnet run -c Release --project samples/ShiftRostering`.
+The samples in this repository, each run with `dotnet run -c Release --project samples/<name>`:
+
+- [QuickStart](https://github.com/Meruto-Labs/planwright/tree/main/samples/QuickStart): the program above.
+- [ShiftRostering](https://github.com/Meruto-Labs/planwright/tree/main/samples/ShiftRostering): the larger example, 8 employees over two weeks.
+- [ServiceDispatch](https://github.com/Meruto-Labs/planwright/tree/main/samples/ServiceDispatch): 40 service jobs with fixed times and skills; run it with `-- 8` to see an
+  overbooked day and the explanation of which jobs must overlap.
+
+Questions and ideas are welcome in [Discussions](https://github.com/Meruto-Labs/planwright/discussions); bugs in [Issues](https://github.com/Meruto-Labs/planwright/issues).
 
 ## How it works
 
