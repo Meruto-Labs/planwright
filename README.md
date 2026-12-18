@@ -9,7 +9,7 @@ the solver searches for the best assignment and tells you which rules the result
 dotnet add package Planwright
 ```
 
-Free to use, also commercially, under the MIT license.
+Works on .NET 8, 9, 10 and 11. Free to use, also commercially, under the MIT license.
 
 ## Example
 
@@ -101,7 +101,7 @@ Measured on the Nurse Rostering Benchmark Instances 1 to 10 (5 seeds, 300 s limi
 dotnet test -c Release
 ```
 
-Requires the .NET SDK 10 or later. The library targets `net8.0` and `net10.0` and has no runtime dependencies.
+Building requires the .NET SDK 11 or later. The package targets `net8.0`, `net9.0`, `net10.0` and `net11.0`, is tested on all four, and has no runtime dependencies.
 
 ## License
 
