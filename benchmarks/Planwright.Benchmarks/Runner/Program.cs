@@ -3,7 +3,8 @@ using Planwright.Benchmarks.Nrp;
 using Planwright.Benchmarks.Runner;
 
 // Usage: --data <dir> [--instances 1-10] [--seeds 5] [--limit 300] [--out docs/benchmarks.md]
-//        [--commit <hash>] [--solvers planwright,cpsat-1,cpsat-all] [--acceptor la:400|sa:50:0.5:200|tabu:7:64] [--note "text"]...
+//        [--commit <hash>] [--solvers planwright,cpsat-1,cpsat-all] [--acceptor la:400|sa:50:0.5:200|tabu:7:64] [--note "text"]... [--resume]
+// --resume keeps the records already in the .csv next to --out and runs only what is missing.
 // Best known values: http://www.schedulingbenchmarks.org/nrp/ (read 2026-12-09).
 long[] bestKnownTable =
 [
@@ -41,13 +42,22 @@ notes.Insert(0, $"Planwright acceptor: `{acceptorText}` (la = Late Acceptance, s
 var records = new List<RunRecord>();
 var bestKnown = new Dictionary<int, long>();
 string csvPath = Path.ChangeExtension(outPath, ".csv");
-File.WriteAllText(csvPath, "instance,solver,seed,feasible,penalty10,penalty60,penaltyLimit,secondsToFeasible\n");
+if (args.Contains("--resume") && File.Exists(csvPath))
+{
+    records.AddRange(RunRecordCsv.ReadAll(File.ReadAllText(csvPath)));
+    Console.WriteLine($"Resuming: {records.Count} records kept.");
+}
+else
+{
+    File.WriteAllText(csvPath, RunRecordCsv.Header + "\n");
+}
+
+bool Done(int instance, string solver, int seed) => records.Any(r => r.Instance == instance && r.Solver == solver && r.Seed == seed);
 
 void Record(RunRecord r)
 {
     records.Add(r);
-    string line = string.Create(CultureInfo.InvariantCulture,
-        $"{r.Instance},{r.Solver},{r.Seed},{r.FeasibleAt300},{r.PenaltyAt10},{r.PenaltyAt60},{r.PenaltyAt300},{r.TimeToFeasible?.TotalSeconds:0.000}");
+    string line = RunRecordCsv.Format(r);
     File.AppendAllText(csvPath, line + "\n");
     Console.WriteLine($"{DateTime.Now:HH:mm:ss} {line}");
 }
@@ -63,18 +73,18 @@ for (int number = first; number <= last; number++)
     bestKnown[number] = bestKnownTable[number - 1];
     for (int seed = 1; seed <= seeds; seed++)
     {
-        if (solvers.Contains("planwright"))
+        if (solvers.Contains("planwright") && !Done(number, "planwright", seed))
         {
             Record(BenchmarkRunner.RunPlanwright(instance, number, seed, limit, bestKnown[number], BenchmarkRunner.ParseAcceptor(acceptorText)));
         }
 
-        if (solvers.Contains("cpsat-1"))
+        if (solvers.Contains("cpsat-1") && !Done(number, "cpsat-1", seed))
         {
             Record(BenchmarkRunner.RunCpSat(instance, number, 1, "cpsat-1", seed, limit));
         }
     }
 
-    if (solvers.Contains("cpsat-all"))
+    if (solvers.Contains("cpsat-all") && !Done(number, "cpsat-all", 1))
     {
         Record(BenchmarkRunner.RunCpSat(instance, number, Environment.ProcessorCount, "cpsat-all", 1, limit));
     }
