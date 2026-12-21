@@ -3,7 +3,7 @@
 A planning and scheduling solver for .NET. You describe the rules of your problem in plain C#;
 the solver searches for the best assignment and tells you which rules the result breaks, and where.
 
-**Status: 0.1, an early release.** It works and is measured (see Benchmarks), but the API will still change before 1.0.
+**Status: 0.2, an early release.** It works and is measured (see Benchmarks), but the API will still change before 1.0.
 
 ```
 dotnet add package Planwright
@@ -121,6 +121,14 @@ The samples in this repository, each run with `dotnet run -c Release --project s
 - [ShiftRostering](https://github.com/Meruto-Labs/planwright/tree/main/samples/ShiftRostering): the larger example, 8 employees over two weeks.
 - [ServiceDispatch](https://github.com/Meruto-Labs/planwright/tree/main/samples/ServiceDispatch): 40 service jobs with fixed times and skills; run it with `-- 8` to see an
   overbooked day and the explanation of which jobs must overlap.
+- [Timetabling](https://github.com/Meruto-Labs/planwright/tree/main/samples/Timetabling): 80 lessons of four school classes get a time and a room;
+  two decisions made with one variable, whose values are the (time, room) pairs.
+- [RoomBooking](https://github.com/Meruto-Labs/planwright/tree/main/samples/RoomBooking): a week of 65 meetings in seven rooms, with seats, video equipment
+  and a break between two meetings.
+- [LiveReplanning](https://github.com/Meruto-Labs/planwright/tree/main/samples/LiveReplanning): an ASP.NET minimal API that replans a running day: new jobs arrive,
+  started jobs are pinned, a search can be cancelled. Run it with `-- --demo` to play a day against its own API.
+
+The last three check their result with plain loops that use neither the solver nor its rules.
 
 Questions and ideas are welcome in [Discussions](https://github.com/Meruto-Labs/planwright/discussions); bugs in [Issues](https://github.com/Meruto-Labs/planwright/issues).
 
@@ -132,6 +140,7 @@ Questions and ideas are welcome in [Discussions](https://github.com/Meruto-Labs/
 - **Incremental scoring.** When a move changes one entity, only the pairs and groups that entity belongs to are recomputed.
 - **Search.** A greedy construction step, then local search with Late Acceptance (default), Tabu or Simulated Annealing.
 - **Explanation.** `result.Explanation` lists every constraint's total and every place a constraint contributed.
+  `Console.WriteLine(result.Explanation)` prints a readable breakdown.
 
 ### Rules for constraint functions
 
@@ -145,16 +154,37 @@ The same model, seed and **step limit** (`TerminateAfterSteps`) give the same re
 With only a time limit the search stops wherever the clock says, so results can differ between runs. Simulated annealing
 also cools by the clock in that case and takes a different path each run; give it a step limit when you need identical results.
 
+### Changing an existing plan
+
+By default `Solve` builds a new plan and ignores the values the entities hold. To repair a plan after a change, start from it:
+
+```csharp
+var result = Solver.Create(model)
+    .StartFromCurrentValues()              // entities without a (valid) value get one first
+    .WithAcceptor(Acceptor.Tabu())         // see below
+    .TerminateAfter(TimeSpan.FromSeconds(1))
+    .Solve(cancellationToken);
+```
+
+The result is never worse than the completed starting plan, also when the search is cancelled. Two things to know:
+
+- A finished plan is often one that no single move improves. The default acceptor can get stuck there and then only
+  fills in what is missing; Tabu and Simulated Annealing also accept worse steps on the way to a better plan.
+- To keep changes small, add a rule that penalizes every entity whose value differs from the old one. `Pin` fixes what must not change at all.
+
+While `Solve` runs, the entities hold values that are being tried out. A program that shows the current plan meanwhile
+should solve on copies, as the LiveReplanning sample does.
+
 ### Choosing an acceptor
 
 The default is Late Acceptance, which needs no tuning and does not depend on the size of your scores. On the rostering
 benchmark below, simulated annealing was clearly better: `.WithAcceptor(Acceptor.SimulatedAnnealing(50, 0.2, 1000))`. Its
 temperatures are in units of your soft score, so try it when the default stalls and adjust them to your weights.
 
-## Limits of v0
+## Limits
 
-- One entity class with one planning variable.
-- The variable always has a value. Model "unassigned" or "day off" as an explicit value.
+- One entity class with one planning variable. Two decisions can be combined into one value, as in the Timetabling sample.
+- The variable always has a value. Model "unassigned" or "day off" as an explicit value, like the waiting list in the LiveReplanning sample.
 - Single-threaded.
 - No routing or other list-shaped variables.
 

@@ -112,8 +112,8 @@ public sealed class Solver<TEntity, TValue>
     /// than the completed starting plan. For a value type, the default value counts as held when it is in the list.
     /// </summary>
     /// <remarks>
-    /// A plan that no single move improves is a dead end for the default acceptor; it would only fill in what is missing.
-    /// Use <see cref="Acceptor.Tabu"/> or <see cref="Acceptor.SimulatedAnnealing"/> to repair such a plan.
+    /// The default acceptor can get stuck in a plan that no single move improves and then only fills in what is missing.
+    /// <see cref="Acceptor.Tabu"/> and <see cref="Acceptor.SimulatedAnnealing"/> can leave such a plan.
     /// </remarks>
     public Solver<TEntity, TValue> StartFromCurrentValues()
     {

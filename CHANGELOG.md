@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+- New: `StartFromCurrentValues()` repairs an existing plan instead of building a new one. Entities without a value, or with one that is no longer in the value list, get one first.
+- New: `ScoreExplanation.ToString()` returns a readable breakdown: the score, one line per constraint, and the places where a hard rule is broken.
+- Fixed: tabu search checks the time limit and cancellation inside a step. Before, the clock was read only every 256 steps, each of which evaluates many moves, so slow rules could overrun the limit by far.
+- Documentation: entities hold trial values while `Solve` runs; which acceptors to use when repairing a plan.
+- Three new samples: Timetabling, RoomBooking and LiveReplanning (an ASP.NET minimal API). The quick start uses English names.
+- Benchmark tool: the report shows the feasible seeds at every checkpoint; `--resume` refuses records that were taken with another time limit, acceptor or number of cores, or that do not say; resuming after a cut-off last line no longer damages the records file. The published measurements are unchanged.
+
 ## 0.1.2
 
 - No code changes. The README opens with a quick start that can be pasted and run; two new samples (QuickStart, ServiceDispatch).
