@@ -4,7 +4,8 @@ using Planwright.Benchmarks.Runner;
 
 // Usage: --data <dir> [--instances 1-10] [--seeds 5] [--limit 300] [--out docs/benchmarks.md]
 //        [--commit <hash>] [--solvers planwright,cpsat-1,cpsat-all] [--acceptor la:400|sa:50:0.5:200|tabu:7:64] [--note "text"]... [--resume]
-// --resume keeps the records already in the .csv next to --out and runs only what is missing.
+// --resume keeps the records already in the .csv next to --out and runs only what is missing. It refuses when those
+// records were taken with another time limit, acceptor or number of cores, or when the file does not say.
 // Best known values: http://www.schedulingbenchmarks.org/nrp/ (read 2026-12-09).
 long[] bestKnownTable =
 [
@@ -44,7 +45,8 @@ var bestKnown = new Dictionary<int, long>();
 string csvPath = Path.ChangeExtension(outPath, ".csv");
 try
 {
-    records.AddRange(RunRecordCsv.Open(csvPath, args.Contains("--resume")));
+    records.AddRange(RunRecordCsv.Open(
+        csvPath, args.Contains("--resume"), new RunSettings(limitSeconds, acceptorText, Environment.ProcessorCount)));
 }
 catch (InvalidOperationException refused)
 {

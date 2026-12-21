@@ -46,8 +46,8 @@ public static class ReportWriter
         text.AppendLine();
         text.AppendLine("## Results");
         text.AppendLine();
-        text.AppendLine("| Instance | Best known | Solver | Feasible seeds | Median gap 10 s | Median gap 60 s | Median gap at limit | Median time to feasible |");
-        text.AppendLine("|---|---|---|---|---|---|---|---|");
+        text.AppendLine("| Instance | Best known | Solver | Feasible seeds 10 s | Feasible seeds 60 s | Feasible seeds at limit | Median gap 10 s | Median gap 60 s | Median gap at limit | Median time to feasible |");
+        text.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
         foreach (int instance in input.Records.Select(r => r.Instance).Distinct().Order())
         {
             long best = input.BestKnown[instance];
@@ -59,10 +59,12 @@ public static class ReportWriter
                     continue;
                 }
 
+                string Feasible(Func<RunRecord, long?> at) => $"{runs.Count(r => at(r) is not null)}/{runs.Count}";
                 string Gap(Func<RunRecord, long?> at) =>
                     GoNoGoEvaluator.Format(GoNoGoEvaluator.Median(runs.Select(r => GoNoGoEvaluator.Gap(at(r), best))));
                 double time = GoNoGoEvaluator.Median(runs.Select(r => r.TimeToFeasible?.TotalSeconds ?? double.PositiveInfinity));
-                text.AppendLine(inv, $"| {instance} | {best} | {solver} | {runs.Count(r => r.FeasibleAt300)}/{runs.Count} | " +
+                text.AppendLine(inv, $"| {instance} | {best} | {solver} | " +
+                                     $"{Feasible(r => r.PenaltyAt10)} | {Feasible(r => r.PenaltyAt60)} | {Feasible(r => r.PenaltyAt300)} | " +
                                      $"{Gap(r => r.PenaltyAt10)} | {Gap(r => r.PenaltyAt60)} | {Gap(r => r.PenaltyAt300)} | " +
                                      $"{(double.IsPositiveInfinity(time) ? "never" : time.ToString("0.0", inv) + " s")} |");
             }
