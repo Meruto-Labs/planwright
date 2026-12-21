@@ -301,12 +301,12 @@ public class SolverTests
         Assert.Equal(HardSoftScore.OfSoft(8), optimum);
 
         var with = new BarrierModel(sequence: true);
-        var withResult = Solver.Create(with.Model).WarmStart().WithSeed(1).WithAcceptor(Acceptor.LateAcceptance(1))
+        var withResult = Solver.Create(with.Model).StartFromCurrentValues().WithSeed(1).WithAcceptor(Acceptor.LateAcceptance(1))
             .TerminateAfterSteps(20_000).Solve();
         Assert.Equal(optimum, withResult.Score);
 
         var without = new BarrierModel(sequence: false);
-        var withoutResult = Solver.Create(without.Model).WarmStart().WithSeed(1).WithAcceptor(Acceptor.LateAcceptance(1))
+        var withoutResult = Solver.Create(without.Model).StartFromCurrentValues().WithSeed(1).WithAcceptor(Acceptor.LateAcceptance(1))
             .TerminateAfterSteps(20_000).Solve();
         Assert.Equal(HardSoftScore.Zero, withoutResult.Score);
     }

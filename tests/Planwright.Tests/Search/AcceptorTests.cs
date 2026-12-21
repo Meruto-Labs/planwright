@@ -109,11 +109,11 @@ public class AcceptorTests
     {
         // The barrier model has no non-worsening single move; tabu search takes the best non-tabu move even if worse.
         var optimum = BarrierModel.BruteForceOptimum();
-        var hill = Solver.Create(new BarrierModel(sequence: false).Model).WarmStart()
+        var hill = Solver.Create(new BarrierModel(sequence: false).Model).StartFromCurrentValues()
             .WithAcceptor(Acceptor.LateAcceptance(1)).TerminateAfterSteps(20_000).Solve();
         Assert.Equal(HardSoftScore.Zero, hill.Score);
 
-        var tabu = Solver.Create(new BarrierModel(sequence: false).Model).WarmStart().WithSeed(1)
+        var tabu = Solver.Create(new BarrierModel(sequence: false).Model).StartFromCurrentValues().WithSeed(1)
             .WithAcceptor(Acceptor.Tabu()).TerminateAfterSteps(20_000).TerminateWhenScoreReaches(optimum).Solve();
         Assert.True(tabu.Score > HardSoftScore.Zero, tabu.Score.ToString());
     }

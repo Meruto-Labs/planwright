@@ -36,7 +36,7 @@ public sealed class Solver<TEntity, TValue>
     private ulong _seed;
     private Acceptor _acceptor = Acceptor.LateAcceptance();
     private bool _fullAssert;
-    private bool _warmStart;
+    private bool _startFromCurrentValues;
     private TimeSpan? _timeLimit;
     private long? _stepLimit;
     private long? _unimprovedStepLimit;
@@ -105,10 +105,15 @@ public sealed class Solver<TEntity, TValue>
         return this;
     }
 
-    /// <summary>Starts from the values the entities currently hold instead of running the construction heuristic.</summary>
-    internal Solver<TEntity, TValue> WarmStart()
+    /// <summary>
+    /// Starts from the values the entities hold when <c>Solve</c> is called, for example to repair yesterday's plan
+    /// after a change. An entity that holds null, or a value that is not in the value list, gets one from the
+    /// construction step; the others keep theirs until the search finds something better, so the result is never worse
+    /// than the completed starting plan. For a value type, the default value counts as held when it is in the list.
+    /// </summary>
+    public Solver<TEntity, TValue> StartFromCurrentValues()
     {
-        _warmStart = true;
+        _startFromCurrentValues = true;
         return this;
     }
 
@@ -134,13 +139,15 @@ public sealed class Solver<TEntity, TValue>
         try
         {
             var director = new ScoreDirector<TEntity, TValue>(_model);
-            if (_warmStart)
+            if (_startFromCurrentValues)
             {
                 director.LoadAssignment(CurrentAssignment());
             }
-            else if (!ConstructionHeuristic.Run(
-                         director, _model.Pinned, () => cancellationToken.IsCancellationRequested || watch.Elapsed >= _timeLimit)
-                     && cancellationToken.IsCancellationRequested)
+
+            // Only entities without a value are constructed.
+            if (!ConstructionHeuristic.Run(
+                    director, _model.Pinned, () => cancellationToken.IsCancellationRequested || watch.Elapsed >= _timeLimit)
+                && cancellationToken.IsCancellationRequested)
             {
                 status = SolveStatus.Cancelled;
             }
@@ -269,28 +276,21 @@ public sealed class Solver<TEntity, TValue>
         }
     }
 
+    /// <summary>The index of the value each entity holds; -1 for null and for a value that is not in the list.</summary>
     private int[] CurrentAssignment()
     {
-        var comparer = EqualityComparer<TValue>.Default;
+        var indexOf = new Dictionary<TValue, int>();
+        for (int v = 0; v < _model.Values.Count; v++)
+        {
+            indexOf.TryAdd(_model.Values[v], v);
+        }
+
         var result = new int[_model.Entities.Count];
         for (int i = 0; i < result.Length; i++)
         {
-            var current = _model.Variable.Get(_model.Entities[i]);
-            result[i] = -1;
-            for (int v = 0; current is not null && v < _model.Values.Count; v++)
-            {
-                if (comparer.Equals(_model.Values[v], current))
-                {
-                    result[i] = v;
-                    break;
-                }
-            }
-
-            if (result[i] < 0)
-            {
-                throw new InvalidOperationException(
-                    $"Warm start: the entity '{_model.Entities[i]}' holds a value that is not in the value list.");
-            }
+            result[i] = _model.Pinned[i] ? _model.PinnedValueIndex[i]
+                : _model.Variable.Get(_model.Entities[i]) is { } current && indexOf.TryGetValue(current, out int v) ? v
+                : -1;
         }
 
         return result;
