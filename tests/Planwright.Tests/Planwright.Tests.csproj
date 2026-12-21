@@ -10,6 +10,8 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../samples/LiveReplanning/Dispatcher.cs" Link="Samples/Dispatcher.cs" />
+    <Compile Include="../../samples/LiveReplanning/ServiceDay.cs" Link="Samples/ServiceDay.cs" />
     <Compile Include="../../samples/RoomBooking/Office.cs" Link="Samples/Office.cs" />
     <Compile Include="../../samples/ShiftRostering/RosterModel.cs" Link="Samples/RosterModel.cs" />
     <Compile Include="../../samples/Timetabling/School.cs" Link="Samples/School.cs" />

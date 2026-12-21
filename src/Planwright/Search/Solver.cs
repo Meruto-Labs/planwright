@@ -111,6 +111,10 @@ public sealed class Solver<TEntity, TValue>
     /// construction step; the others keep theirs until the search finds something better, so the result is never worse
     /// than the completed starting plan. For a value type, the default value counts as held when it is in the list.
     /// </summary>
+    /// <remarks>
+    /// A plan that no single move improves is a dead end for the default acceptor; it would only fill in what is missing.
+    /// Use <see cref="Acceptor.Tabu"/> or <see cref="Acceptor.SimulatedAnnealing"/> to repair such a plan.
+    /// </remarks>
     public Solver<TEntity, TValue> StartFromCurrentValues()
     {
         _startFromCurrentValues = true;

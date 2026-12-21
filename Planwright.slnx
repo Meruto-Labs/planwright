@@ -6,6 +6,7 @@
     <Project Path="benchmarks/Planwright.Benchmarks/Planwright.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/LiveReplanning/LiveReplanning.csproj" />
     <Project Path="samples/QuickStart/QuickStart.csproj" />
     <Project Path="samples/RoomBooking/RoomBooking.csproj" />
     <Project Path="samples/ServiceDispatch/ServiceDispatch.csproj" />
