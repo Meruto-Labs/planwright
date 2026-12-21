@@ -10,7 +10,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../samples/RoomBooking/Office.cs" Link="Samples/Office.cs" />
     <Compile Include="../../samples/ShiftRostering/RosterModel.cs" Link="Samples/RosterModel.cs" />
+    <Compile Include="../../samples/Timetabling/School.cs" Link="Samples/School.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Planwright/Planwright.csproj" />
