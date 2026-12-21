@@ -17,6 +17,8 @@ public sealed record ConstraintSummary(string Name, HardSoftScore Score, int Mat
 /// <summary>Explains a score: which constraint contributed what, and where.</summary>
 public sealed class ScoreExplanation
 {
+    private const int MaxBrokenLines = 20;
+
     private Dictionary<object, HardSoftScore>? _perEntity;
 
     internal ScoreExplanation(HardSoftScore score, IReadOnlyList<string> constraintNames, IReadOnlyList<ConstraintMatch> matches)
@@ -63,5 +65,27 @@ public sealed class ScoreExplanation
         }
 
         return _perEntity.GetValueOrDefault(entity);
+    }
+
+    /// <summary>
+    /// A readable breakdown for the console or a log: the score, one line per constraint, and the places where a hard
+    /// rule is broken (at most 20). The format may change; read the properties instead of parsing it.
+    /// </summary>
+    public override string ToString()
+    {
+        int nameWidth = Constraints.Select(c => c.Name.Length).DefaultIfEmpty().Max();
+        int scoreWidth = Constraints.Select(c => c.Score.ToString().Length).DefaultIfEmpty().Max();
+        var lines = new List<string> { Score.ToString() };
+        lines.AddRange(Constraints.Select(c =>
+            $"  {c.Name.PadRight(nameWidth)}  {c.Score.ToString().PadRight(scoreWidth)}  {c.MatchCount} match(es)"));
+
+        var broken = Matches.Where(m => m.Score.Hard < 0).ToList();
+        lines.AddRange(broken.Take(MaxBrokenLines).Select(m => $"BROKEN: {m.ConstraintName}: {string.Join(", ", m.Entities)}"));
+        if (broken.Count > MaxBrokenLines)
+        {
+            lines.Add($"... and {broken.Count - MaxBrokenLines} more broken");
+        }
+
+        return string.Join(Environment.NewLine, lines);
     }
 }

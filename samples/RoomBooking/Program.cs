@@ -8,7 +8,7 @@ var result = Solver.Create(office.Model)
     .TerminateAfterSteps(500_000)           // a step limit, so that every run prints the same plan
     .Solve();
 
-Console.WriteLine($"Score: {result.Score}  ({result.Steps:N0} steps in {result.Elapsed.TotalSeconds:F1} s)");
+Console.WriteLine($"{result.Steps:N0} steps in {result.Elapsed.TotalSeconds:F1} s");
 
 string[] days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 for (int day = 0; day < days.Length; day++)
@@ -24,15 +24,7 @@ for (int day = 0; day < days.Length; day++)
 }
 
 Console.WriteLine();
-foreach (var rule in result.Explanation.Constraints)
-{
-    Console.WriteLine($"{rule.Name,-20} {rule.Score,-18} {rule.MatchCount} match(es)");
-}
-
-foreach (var match in result.Explanation.Matches.Where(m => m.Score.Hard < 0))
-{
-    Console.WriteLine($"BROKEN: {match.ConstraintName}: {string.Join(", ", match.Entities)}");
-}
+Console.WriteLine(result.Explanation);      // the score, every rule, and what is broken if anything is
 
 Console.WriteLine();
 var problems = BookingCheck.FindProblems(office.Meetings);

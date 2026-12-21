@@ -124,6 +124,8 @@ public sealed class Solver<TEntity, TValue>
     /// <summary>
     /// Runs the search. On return the entities hold the best assignment found.
     /// At least one termination must be set.
+    /// The search tries values out on the entities themselves, so do not read them from another thread while it runs;
+    /// a program that must show the current plan meanwhile should solve on copies.
     /// </summary>
     public SolveResult Solve(CancellationToken cancellationToken = default)
     {

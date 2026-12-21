@@ -72,6 +72,34 @@ public class ScoreExplanationTests
     }
 
     [Fact]
+    public void ToString_ListsEveryConstraint_AndEveryBrokenHardRule()
+    {
+        var (_, e) = PinnedTiny();
+        string[] expected =
+        [
+            "-2hard/-10soft",
+            "  Not B         -1hard/0soft   1 match(es)",
+            "  Same day      -1hard/0soft   1 match(es)",
+            "  Load squared  0hard/-10soft  2 match(es)",
+            "BROKEN: Not B: S(day 3)",
+            "BROKEN: Same day: S(day 1), S(day 1)",
+        ];
+        Assert.Equal(string.Join(Environment.NewLine, expected), e.ToString());
+    }
+
+    [Fact]
+    public void ToString_ManyBrokenRules_IsCutOff()
+    {
+        var a = new Emp("A");
+        var shifts = Enumerable.Range(0, 25).Select(d => new Shift { Day = d }).ToArray();
+        var model = PlanningModel.For<Shift, Emp>(s => s.Employee, shifts, [a])
+            .Constraints(c => c.ForEach("Always").Penalize(HardSoftScore.OfHard(1)));
+        var lines = Solver.Create(model).TerminateAfterSteps(1).Solve().Explanation.ToString()!.Split(Environment.NewLine);
+        Assert.Equal(20, lines.Count(l => l.StartsWith("BROKEN: ", StringComparison.Ordinal)));
+        Assert.Equal("... and 5 more broken", lines[^1]);
+    }
+
+    [Fact]
     public void Explanation_ReflectsBestSolution_NotLastStep()
     {
         // Simulated annealing at a high temperature wanders, so the last step is rarely the best one.
