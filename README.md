@@ -21,7 +21,7 @@ using Planwright;
 // Six service jobs, three technicians. A job needs a skill and takes one hour of the day.
 var techs = new[]
 {
-    new Tech("Ada", ["heating", "cooling"]), new Tech("Bora", ["cooling"]), new Tech("Cem", ["heating", "appliances"]),
+    new Tech("Alice", ["heating", "cooling"]), new Tech("Ben", ["cooling"]), new Tech("Carol", ["heating", "appliances"]),
 };
 var jobs = new[]
 {
@@ -62,8 +62,8 @@ It prints the score, who does which job, and how much each rule costs:
 
 ```
 0hard/-12soft
-J1 at 9:00 -> Ada
-J2 at 9:00 -> Bora
+J1 at 9:00 -> Alice
+J2 at 9:00 -> Ben
 ...
 Missing skill: 0hard/0soft
 Two jobs at once: 0hard/0soft

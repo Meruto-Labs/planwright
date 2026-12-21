@@ -3,7 +3,7 @@ using Planwright;
 // Six service jobs, three technicians. A job needs a skill and takes one hour of the day.
 var techs = new[]
 {
-    new Tech("Ada", ["heating", "cooling"]), new Tech("Bora", ["cooling"]), new Tech("Cem", ["heating", "appliances"]),
+    new Tech("Alice", ["heating", "cooling"]), new Tech("Ben", ["cooling"]), new Tech("Carol", ["heating", "appliances"]),
 };
 var jobs = new[]
 {
