@@ -119,6 +119,62 @@ public class AcceptorTests
     }
 
     [Fact]
+    public void Tabu_CancelledInsideAStep_StopsWithoutFinishingIt()
+    {
+        // One step samples 200,000 moves. The token is cancelled while the first step is under way.
+        using var cts = new CancellationTokenSource();
+        var a = new Emp("A");
+        var b = new Emp("B");
+        Shift[] shifts = [new() { Day = 1 }, new() { Day = 2 }];
+        int evaluations = 0;
+        int afterCancel = 0;
+        var model = PlanningModel.For<Shift, Emp>(s => s.Employee, shifts, [a, b])
+            .Constraints(c => c.ForEach("Counts").Penalize(s =>
+            {
+                afterCancel += cts.IsCancellationRequested ? 1 : 0;
+                if (++evaluations == 1_000)
+                {
+                    cts.Cancel();
+                }
+
+                return HardSoftScore.OfSoft(s.Employee == a ? 1 : 2);
+            }));
+
+        var result = Solver.Create(model).WithAcceptor(Acceptor.Tabu(candidates: 200_000)).TerminateAfterSteps(3).Solve(cts.Token);
+
+        Assert.Equal(SolveStatus.Cancelled, result.Status);
+        Assert.Equal(0, result.Steps);
+        Assert.True(afterCancel < 200, $"{afterCancel} evaluations after the cancellation");
+        Assert.Equal(HardSoftScore.OfSoft(-2), result.Score);
+        Assert.All(shifts, s => Assert.Same(a, s.Employee));
+    }
+
+    [Fact]
+    public void Tabu_TimeLimitInsideAStep_StopsWithoutFinishingIt()
+    {
+        // One step of 500 moves at 1 ms or more each takes at least half a second; the limit is 50 ms. The rule is slow
+        // only once the search has started, so that the limit does not already pass during construction.
+        bool searching = false;
+        var a = new Emp("A");
+        var b = new Emp("B");
+        Shift[] shifts = [new() { Day = 1 }, new() { Day = 2 }];
+        var model = PlanningModel.For<Shift, Emp>(s => s.Employee, shifts, [a, b])
+            .Constraints(c => c.ForEach("Slow").Penalize(s =>
+            {
+                Thread.Sleep(searching ? 1 : 0);
+                return HardSoftScore.OfSoft(s.Employee == a ? 1 : 2);
+            }));
+
+        var result = Solver.Create(model).WithAcceptor(Acceptor.Tabu(candidates: 500))
+            .OnBestSolutionChanged((_, _) => searching = true)
+            .TerminateAfter(TimeSpan.FromMilliseconds(50)).TerminateAfterSteps(1).Solve();
+
+        Assert.Equal(SolveStatus.Completed, result.Status);
+        Assert.Equal(0, result.Steps);
+        Assert.Equal(HardSoftScore.OfSoft(-2), result.Score);
+    }
+
+    [Fact]
     public void SearchProgress_StepLimitDecidesWheneverItIsSet()
     {
         // The clock must not steer a step-limited run, or the same seed would give different results.

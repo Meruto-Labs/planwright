@@ -61,7 +61,10 @@ public abstract class Acceptor
 /// <summary>State of an acceptor during one solve.</summary>
 internal abstract class AcceptorRun
 {
-    /// <summary>Performs one search step. Returns false when no move is possible.</summary>
+    /// <summary>
+    /// Performs one search step. Returns false when no move is possible or when the step was given up because
+    /// <see cref="SearchContext{TEntity,TValue}.StopRequested"/> said so; nothing is applied then.
+    /// </summary>
     public abstract bool Step<TEntity, TValue>(SearchContext<TEntity, TValue> context)
         where TEntity : class
         where TValue : notnull;
@@ -89,6 +92,12 @@ internal sealed class SearchContext<TEntity, TValue>(
 
     /// <summary>Best score found so far in this solve.</summary>
     public HardSoftScore BestScore { get; set; }
+
+    /// <summary>
+    /// True once the search was cancelled or its time is up. The solver asks between steps; an acceptor whose
+    /// single step evaluates many moves must ask during the step as well.
+    /// </summary>
+    public Func<bool> StopRequested { get; init; } = static () => false;
 
     public void Apply(Move move)
     {
@@ -156,9 +165,12 @@ internal sealed class TabuAcceptor(int tenure, int candidates) : Acceptor
 
     private sealed class Run(int tenure, int candidates) : AcceptorRun
     {
+        private const int StopCheckInterval = 16;
+
         private readonly Move _best = new();
         private long[]? _tabuUntil;
         private long _step;
+        private long _evaluations;
 
         public override bool Step<TEntity, TValue>(SearchContext<TEntity, TValue> context)
         {
@@ -168,6 +180,11 @@ internal sealed class TabuAcceptor(int tenure, int candidates) : Acceptor
             HardSoftScore bestCandidate = default;
             for (int i = 0; i < candidates; i++)
             {
+                if (_evaluations++ % StopCheckInterval == 0 && context.StopRequested())
+                {
+                    return false;
+                }
+
                 if (!context.Selector.TryNext(context.Rng, context.Move))
                 {
                     return false;

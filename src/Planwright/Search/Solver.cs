@@ -142,6 +142,7 @@ public sealed class Solver<TEntity, TValue>
         var bestScore = HardSoftScore.Zero;
         long steps = 0;
         var status = SolveStatus.Completed;
+        bool StopRequested() => cancellationToken.IsCancellationRequested || watch.Elapsed >= _timeLimit;
         try
         {
             var director = new ScoreDirector<TEntity, TValue>(_model);
@@ -151,9 +152,7 @@ public sealed class Solver<TEntity, TValue>
             }
 
             // Only entities without a value are constructed.
-            if (!ConstructionHeuristic.Run(
-                    director, _model.Pinned, () => cancellationToken.IsCancellationRequested || watch.Elapsed >= _timeLimit)
-                && cancellationToken.IsCancellationRequested)
+            if (!ConstructionHeuristic.Run(director, _model.Pinned, StopRequested) && cancellationToken.IsCancellationRequested)
             {
                 status = SolveStatus.Cancelled;
             }
@@ -174,6 +173,7 @@ public sealed class Solver<TEntity, TValue>
                 var context = new SearchContext<TEntity, TValue>(director, selector, new Xoshiro256(_seed), _fullAssert)
                 {
                     BestScore = bestScore,
+                    StopRequested = StopRequested,
                 };
                 var run = _acceptor.CreateRun(bestScore);
                 long unimproved = 0;
@@ -206,6 +206,7 @@ public sealed class Solver<TEntity, TValue>
 
                     if (!run.Step(context))
                     {
+                        status = cancellationToken.IsCancellationRequested ? SolveStatus.Cancelled : status;
                         break;
                     }
 
