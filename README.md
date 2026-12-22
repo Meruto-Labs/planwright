@@ -121,7 +121,7 @@ The samples in this repository, each run with `dotnet run -c Release --project s
 - [QuickStart](https://github.com/Meruto-Labs/planwright/tree/main/samples/QuickStart): the program above.
 - [ShiftRostering](https://github.com/Meruto-Labs/planwright/tree/main/samples/ShiftRostering): the larger example, 8 employees over two weeks.
 - [ServiceDispatch](https://github.com/Meruto-Labs/planwright/tree/main/samples/ServiceDispatch): 40 service jobs with fixed times and skills; run it with `-- 8` to see an
-  overbooked day and the explanation of which jobs must overlap.
+  overbooked day and the explanation of which jobs must overlap. It also explains why a job did not go to somebody else.
 - [Timetabling](https://github.com/Meruto-Labs/planwright/tree/main/samples/Timetabling): 80 lessons of four school classes get a time and a room;
   two decisions made with one variable, whose values are the (time, room) pairs.
 - [RoomBooking](https://github.com/Meruto-Labs/planwright/tree/main/samples/RoomBooking): a week of 65 meetings in seven rooms, with seats, video equipment
@@ -178,6 +178,21 @@ The result is never worse than the completed starting plan, also when the search
 
 While `Solve` runs, the entities hold values that are being tried out. A program that shows the current plan meanwhile
 should solve on copies, as the LiveReplanning sample does. Inside `OnBestSolutionChanged` they hold the plan that is being reported.
+
+### Why not somebody else?
+
+`model.WhatIf(job, technician)` tells what giving one entity another value would do to the plan, without changing it. From the ServiceDispatch sample:
+
+```
+job 1 (11:00, 120 min, heating) from T3 to T10: -1hard/-32soft (0hard/-160soft -> -1hard/-192soft)
+  Two jobs at once           -1hard/0soft
+  Even workload              0hard/-2soft
+  More than 6 hours of work  0hard/-30soft
+BROKEN: Two jobs at once: job 1 (11:00, 120 min, heating), job 31 (11:00, 90 min, heating)
+```
+
+The same is available as properties for a planning screen. Everything else stays as it is; the
+[guide](https://github.com/Meruto-Labs/planwright/blob/main/docs/guide.md#why-not-alice) shows how to solve again around such a change.
 
 ### Using several cores
 

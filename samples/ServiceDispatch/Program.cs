@@ -46,6 +46,13 @@ foreach (var match in result.Explanation.Matches.Where(m => m.Score.Hard < 0))
     Console.WriteLine($"BROKEN: {match.ConstraintName}: {string.Join(", ", match.Entities)}");
 }
 
+// "Why did job 1 not go to somebody else?" Two of those who have the skill:
+Console.WriteLine();
+foreach (var technician in technicians.Where(t => t != jobs[0].Technician && t.Skills.Contains(jobs[0].Skill)).Take(2))
+{
+    Console.WriteLine(model.WhatIf(jobs[0], technician));
+}
+
 sealed class Technician(string name, HashSet<string> skills)
 {
     public string Name { get; } = name;

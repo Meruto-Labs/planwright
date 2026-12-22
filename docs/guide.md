@@ -10,6 +10,7 @@ How to turn a planning problem into a Planwright model. Every code block on this
 - [Two decisions, one variable](#two-decisions-one-variable)
 - [Rosters: declare the rows](#rosters-declare-the-rows)
 - [Repairing a plan](#repairing-a-plan)
+- [Why not Alice?](#why-not-alice)
 - [In a web application](#in-a-web-application)
 - [Using several cores](#using-several-cores)
 - [Testing a model](#testing-a-model)
@@ -165,6 +166,30 @@ var result = Solver.Create(model)
 ```
 
 Entities without a value, or with one that is no longer in the list, get one first. So a worker who called in sick only has to be left out of `workers`.
+
+## Why not Alice?
+
+Somebody looks at the plan and asks why a duty did not go to Alice. `WhatIf` gives the answer without changing the plan:
+
+```csharp
+var change = model.WhatIf(duty, alice);
+Console.WriteLine(change);                          // the difference, the rules that change, the places that break
+bool possible = change.IsAllowed && !change.IsPinned && change.After.IsFeasible;
+```
+
+Only this one entity changes, everybody else keeps their duties. To see what the plan would look like if it were built around
+the wish, make the change, pin it and solve again:
+
+```csharp
+duty.Worker = alice;
+model.Pin(d => d == duty);
+var around = Solver.Create(model)
+    .StartFromCurrentValues()
+    .TerminateAfterSteps(20_000)
+    .Solve();
+```
+
+`WhatIf` sets the value on the entity for a moment, so do not call it while a search runs on the same entities.
 
 ## In a web application
 

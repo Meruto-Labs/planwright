@@ -96,14 +96,113 @@ public sealed class PlanningModel<TEntity, TValue>
         return this;
     }
 
-    internal ModelSnapshot<TEntity, TValue> Snapshot()
+    /// <summary>
+    /// Explains what giving <paramref name="entity"/> another value would do to the plan the entities hold now, for
+    /// example why a job did not go to a certain person. Everything else stays as it is, so the solver may
+    /// know a better way to make room for the change: to see that, pin the change and solve again.
+    /// </summary>
+    /// <remarks>
+    /// The value is set on the entity for a moment and then put back, so do not call this while a search runs on another
+    /// thread. Entities without a value do not count. The value may be one that the solver could not choose.
+    /// </remarks>
+    public ChangeExplanation WhatIf(TEntity entity, TValue value)
     {
-        var constraints = _constraints.Build();
-        if (constraints.Count == 0)
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(value);
+        var constraints = BuildConstraints();
+        int index = Array.FindIndex(_entities, e => ReferenceEquals(e, entity));
+        if (index < 0)
         {
-            throw new InvalidOperationException("The model has no constraints. Call Constraints(...) first.");
+            throw new ArgumentException($"The entity '{entity}' is not in the entity list.", nameof(entity));
         }
 
+        bool isAllowed = Array.Exists(_values, v => EqualityComparer<TValue>.Default.Equals(v, value))
+            && _allowed.TrueForAll(a => a(entity, value));
+        bool isPinned = _pins.Exists(p => p(entity));
+        var held = _variable.Get(entity);
+        var states = constraints.Select(c => c.CreateState(_entities)).ToArray();
+        var before = new List<ConstraintMatch>();
+        var after = new List<ConstraintMatch>();
+        var changes = new List<ConstraintChange>();
+        var (scoreBefore, scoreAfter) = (HardSoftScore.Zero, HardSoftScore.Zero);
+        try
+        {
+            for (int c = 0; c < states.Length; c++)
+            {
+                try
+                {
+                    for (int i = 0; i < _entities.Length; i++)
+                    {
+                        if (_variable.Get(_entities[i]) is not null)
+                        {
+                            states[c].Insert(i);
+                        }
+                    }
+
+                    states[c].Flush();
+                    states[c].CollectMatches(before);
+                    var total = states[c].Score;
+                    if (held is not null)
+                    {
+                        states[c].Retract(index);
+                    }
+
+                    _variable.Set(entity, value);
+                    states[c].Insert(index);
+                    states[c].Flush();
+                    states[c].CollectMatches(after);
+                    _variable.Set(entity, held!);
+                    if (states[c].Score != total)
+                    {
+                        changes.Add(new ConstraintChange(constraints[c].Name, total, states[c].Score));
+                    }
+
+                    scoreBefore += total;
+                    scoreAfter += states[c].Score;
+                }
+                catch (Exception exception)
+                {
+                    throw constraints[c].Wrap(exception);
+                }
+            }
+        }
+        finally
+        {
+            _variable.Set(entity, held!);
+        }
+
+        return new ChangeExplanation(
+            entity, held, value, isAllowed, isPinned, changes, scoreBefore, scoreAfter, Without(after, before), Without(before, after));
+    }
+
+    /// <summary>The matches of <paramref name="matches"/> that <paramref name="others"/> does not have.</summary>
+    private List<ConstraintMatch> Without(List<ConstraintMatch> matches, List<ConstraintMatch> others)
+    {
+        var indexOf = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < _entities.Length; i++)
+        {
+            indexOf[_entities[i]] = i;
+        }
+
+        // The members of a group come in no particular order.
+        (string, HardSoftScore, object?, string) Identity(ConstraintMatch match) =>
+            (match.ConstraintName, match.Score, match.GroupKey, string.Join(',', match.Entities.Select(e => indexOf[e]).Order()));
+
+        var known = others.Select(Identity).ToHashSet();
+        return matches.Where(m => !known.Contains(Identity(m))).ToList();
+    }
+
+    private IReadOnlyList<ConstraintDefinition<TEntity>> BuildConstraints()
+    {
+        var constraints = _constraints.Build();
+        return constraints.Count > 0
+            ? constraints
+            : throw new InvalidOperationException("The model has no constraints. Call Constraints(...) first.");
+    }
+
+    internal ModelSnapshot<TEntity, TValue> Snapshot()
+    {
+        var constraints = BuildConstraints();
         var seen = new HashSet<TEntity>(ReferenceEqualityComparer.Instance);
         foreach (var entity in _entities)
         {

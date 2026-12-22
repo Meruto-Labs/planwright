@@ -116,6 +116,36 @@ public class GuideSnippets
     }
 
     [Fact]
+    public void WhyNotAlice()
+    {
+        var duties = Duties();
+        var alice = workers[0];
+        var model = PlanningModel.For<Duty, Worker>(d => d.Worker, duties, workers)
+            .Constraints(c =>
+            {
+                c.ForEachPair("Days in a row", key: d => d.Worker).Where((a, b) => Math.Abs(a.Day - b.Day) == 1).Penalize(HardSoftScore.OfHard(1));
+                c.ForEachGroup("Even workload", key: d => d.Worker).Penalize(g => HardSoftScore.OfSoft(g.Count * g.Count));
+            });
+        Assert.Equal(HardSoftScore.OfSoft(-50), Solver.Create(model).TerminateAfterSteps(20_000).Solve().Score);
+        var duty = duties.First(d => d.Worker != alice && duties.Any(o => o.Worker == alice && Math.Abs(o.Day - d.Day) == 1));
+
+        var change = model.WhatIf(duty, alice);
+        Console.WriteLine(change);                          // the difference, the rules that change, the places that break
+        bool possible = change.IsAllowed && !change.IsPinned && change.After.IsFeasible;
+        Assert.False(possible);
+        Assert.Contains(change.NewMatches, m => m.ConstraintName == "Days in a row" && m.Entities.Contains(duty));
+
+        duty.Worker = alice;
+        model.Pin(d => d == duty);
+        var around = Solver.Create(model)
+            .StartFromCurrentValues()
+            .TerminateAfterSteps(20_000)
+            .Solve();
+        Assert.Same(alice, duty.Worker);
+        Assert.Equal(HardSoftScore.OfSoft(-50), around.Score);
+    }
+
+    [Fact]
     public void SeveralCores()
     {
         var duties = Duties();

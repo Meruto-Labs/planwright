@@ -4,6 +4,7 @@
 
 - New default search: with a time or step limit, `Solve` uses `Acceptor.SelfTuningAnnealing()`. It measures how much moves change the score and derives its temperatures from that. The API is unchanged, but the plan found for a given seed differs from 1.0. `WithAcceptor(Acceptor.LateAcceptance())` brings back the search of 1.0 for plans that are built from scratch.
 - New: `WithWorkers(count)` runs several independent searches on threads of their own and returns the best plan. Without it nothing runs in parallel, as before.
+- New: `model.WhatIf(entity, value)` explains what giving one entity another value would do to the plan: the difference, the rules that change and the places that would break.
 - Unchanged: a search that `TerminateAfterUnimprovedSteps` or `TerminateWhenScoreReaches` can end still uses Late Acceptance.
 - Fixed: repairing a plan with a broken hard rule could trade away the soft score and not win it back.
 - Benchmark tool: `--acceptor auto` measures the new default. The published measurements are unchanged and were taken before it.
