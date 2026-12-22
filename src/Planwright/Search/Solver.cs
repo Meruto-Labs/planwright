@@ -42,6 +42,7 @@ public sealed class Solver<TEntity, TValue>
     private long? _unimprovedStepLimit;
     private HardSoftScore? _targetScore;
     private Action<HardSoftScore, TimeSpan>? _onBest;
+    private int _running;
 
     internal Solver(ModelSnapshot<TEntity, TValue> model) => _model = model;
 
@@ -97,7 +98,11 @@ public sealed class Solver<TEntity, TValue>
         return this;
     }
 
-    /// <summary>Called on the solving thread each time a better solution is found, with its score and the elapsed time.</summary>
+    /// <summary>
+    /// Called on the solving thread each time a better solution is found, with its score and the elapsed time.
+    /// During the call the entities hold that solution, so this is the place to copy a plan that others may read while
+    /// the search goes on. The search waits for the callback. One callback at a time: a second call replaces the first.
+    /// </summary>
     public Solver<TEntity, TValue> OnBestSolutionChanged(Action<HardSoftScore, TimeSpan> callback)
     {
         ArgumentNullException.ThrowIfNull(callback);
@@ -107,7 +112,7 @@ public sealed class Solver<TEntity, TValue>
 
     /// <summary>
     /// Starts from the values the entities hold when <c>Solve</c> is called, for example to repair yesterday's plan
-    /// after a change. An entity that holds null, or a value that is not in the value list, gets one from the
+    /// after a change. An entity that holds null, or a value that is not in the value list or not allowed, gets one from the
     /// construction step; the others keep theirs until the search finds something better, so the result is never worse
     /// than the completed starting plan. For a value type, the default value counts as held when it is in the list.
     /// </summary>
@@ -127,7 +132,8 @@ public sealed class Solver<TEntity, TValue>
     /// Runs the search. On return the entities hold the best assignment found.
     /// At least one termination must be set.
     /// The search tries values out on the entities themselves, so do not read them from another thread while it runs;
-    /// a program that must show the current plan meanwhile should solve on copies.
+    /// a program that must show the current plan meanwhile should solve on copies. Two solvers must not run at the same
+    /// time on the same entities.
     /// </summary>
     public SolveResult Solve(CancellationToken cancellationToken = default)
     {
@@ -138,6 +144,24 @@ public sealed class Solver<TEntity, TValue>
                 "or TerminateWhenScoreReaches before Solve.");
         }
 
+        if (Interlocked.Exchange(ref _running, 1) != 0)
+        {
+            throw new InvalidOperationException(
+                "This solver is already running. It works on the entities themselves; solve copies of them to run several searches at once.");
+        }
+
+        try
+        {
+            return Run(cancellationToken);
+        }
+        finally
+        {
+            Volatile.Write(ref _running, 0);
+        }
+    }
+
+    private SolveResult Run(CancellationToken cancellationToken)
+    {
         var watch = Stopwatch.StartNew();
         var before = _model.Entities.Select(_model.Variable.Get).ToArray();
         int[]? best = null;
@@ -154,7 +178,7 @@ public sealed class Solver<TEntity, TValue>
             }
 
             // Only entities without a value are constructed.
-            if (!ConstructionHeuristic.Run(director, _model.Pinned, StopRequested) && cancellationToken.IsCancellationRequested)
+            if (!ConstructionHeuristic.Run(director, _model.Pinned, StopRequested, _model.AllowedValues) && cancellationToken.IsCancellationRequested)
             {
                 status = SolveStatus.Cancelled;
             }
@@ -286,7 +310,7 @@ public sealed class Solver<TEntity, TValue>
         }
     }
 
-    /// <summary>The index of the value each entity holds; -1 for null and for a value that is not in the list.</summary>
+    /// <summary>The index of the value each entity holds; -1 for null and for a value that is not in the list or not allowed.</summary>
     private int[] CurrentAssignment()
     {
         var indexOf = new Dictionary<TValue, int>();
@@ -299,7 +323,8 @@ public sealed class Solver<TEntity, TValue>
         for (int i = 0; i < result.Length; i++)
         {
             result[i] = _model.Pinned[i] ? _model.PinnedValueIndex[i]
-                : _model.Variable.Get(_model.Entities[i]) is { } current && indexOf.TryGetValue(current, out int v) ? v
+                : _model.Variable.Get(_model.Entities[i]) is { } current && indexOf.TryGetValue(current, out int v)
+                  && _model.IsAllowed(i, v) ? v
                 : -1;
         }
 

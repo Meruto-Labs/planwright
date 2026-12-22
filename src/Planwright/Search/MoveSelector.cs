@@ -11,6 +11,8 @@ internal sealed class MoveSelector<TEntity, TValue>
     private readonly ScoreDirector<TEntity, TValue> _director;
     private readonly bool[] _pinned;
     private readonly int[] _unpinned;
+    private readonly int[] _changeable;             // unpinned entities with at least two allowed values
+    private readonly int[][]? _allowed;
     private readonly int[][]? _rows;
     private readonly int[][]? _cellAtRank;
     private readonly int _rankCount;
@@ -20,6 +22,10 @@ internal sealed class MoveSelector<TEntity, TValue>
         _director = director;
         _pinned = model.Pinned;
         _unpinned = Enumerable.Range(0, model.Entities.Count).Where(i => !model.Pinned[i]).ToArray();
+        _allowed = model.AllowedValues;
+        _changeable = _allowed is { } allowed ? _unpinned.Where(i => allowed[i].Length >= 2).ToArray()
+            : director.ValueCount >= 2 ? _unpinned
+            : [];
         _rows = model.Rows;
         _cellAtRank = model.CellAtRank;
         _rankCount = _cellAtRank is { Length: > 0 } ? _cellAtRank[0].Length : 0;
@@ -35,7 +41,7 @@ internal sealed class MoveSelector<TEntity, TValue>
 
     public int BlockSwapUpTo { get; init; } = 90;
 
-    public bool HasAnyMove => _unpinned.Length > 0 && _director.ValueCount >= 2;
+    public bool HasAnyMove => _changeable.Length > 0;
 
     /// <summary>Fills <paramref name="move"/>. Returns false when no effective move was found.</summary>
     public bool TryNext(Xoshiro256 rng, Move move)
@@ -68,8 +74,17 @@ internal sealed class MoveSelector<TEntity, TValue>
 
     private bool Change(Xoshiro256 rng, Move move)
     {
-        int entity = _unpinned[rng.NextInt(_unpinned.Length)];
+        int entity = _changeable[rng.NextInt(_changeable.Length)];
         int current = _director.ValueIndexOf(entity);
+        if (_allowed?[entity] is { } allowed)
+        {
+            // Same draw as below, on the positions in the entity's own list.
+            int position = rng.NextInt(allowed.Length - 1);
+            move.Start(MoveKind.Change);
+            move.Add(entity, allowed[position >= Array.BinarySearch(allowed, current) ? position + 1 : position]);
+            return true;
+        }
+
         int value = rng.NextInt(_director.ValueCount - 1);
         if (value >= current)
         {
@@ -87,7 +102,7 @@ internal sealed class MoveSelector<TEntity, TValue>
         int b = _unpinned[rng.NextInt(_unpinned.Length)];
         int valueA = _director.ValueIndexOf(a);
         int valueB = _director.ValueIndexOf(b);
-        if (valueA == valueB)
+        if (valueA == valueB || !CanSwap(a, valueA, b, valueB))
         {
             return false;
         }
@@ -110,7 +125,7 @@ internal sealed class MoveSelector<TEntity, TValue>
         int b = row[rng.NextInt(row.Length)];
         int valueA = _director.ValueIndexOf(a);
         int valueB = _director.ValueIndexOf(b);
-        if (valueA == valueB || _pinned[a] || _pinned[b])
+        if (valueA == valueB || _pinned[a] || _pinned[b] || !CanSwap(a, valueA, b, valueB))
         {
             return false;
         }
@@ -149,7 +164,7 @@ internal sealed class MoveSelector<TEntity, TValue>
 
             int valueA = _director.ValueIndexOf(a);
             int valueB = _director.ValueIndexOf(b);
-            if (valueA != valueB)
+            if (valueA != valueB && CanSwap(a, valueA, b, valueB))
             {
                 move.Add(a, valueB);
                 move.Add(b, valueA);
@@ -169,7 +184,7 @@ internal sealed class MoveSelector<TEntity, TValue>
         for (int rank = start; rank < end; rank++)
         {
             int cell = rows[row][rank];
-            if (cell >= 0 && !_pinned[cell] && _director.ValueIndexOf(cell) != value)
+            if (cell >= 0 && !_pinned[cell] && _director.ValueIndexOf(cell) != value && IsAllowed(cell, value))
             {
                 move.Add(cell, value);
             }
@@ -177,6 +192,10 @@ internal sealed class MoveSelector<TEntity, TValue>
 
         return move.Count > 0;
     }
+
+    private bool CanSwap(int a, int valueA, int b, int valueB) => IsAllowed(a, valueB) && IsAllowed(b, valueA);
+
+    private bool IsAllowed(int entity, int value) => _allowed is null || Array.BinarySearch(_allowed[entity], value) >= 0;
 
     /// <summary>A range of 2 to 7 consecutive ranks.</summary>
     private (int Start, int End) Range(Xoshiro256 rng)

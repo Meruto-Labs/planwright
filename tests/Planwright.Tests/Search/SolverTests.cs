@@ -249,6 +249,56 @@ public class SolverTests
     }
 
     [Fact]
+    public void OnBestSolutionChanged_EntitiesHoldTheReportedPlan()
+    {
+        // The callback is the place to copy a plan while the search goes on.
+        var model = new RandomModel(23);
+        var assigned = TestModels.AllAssigned(model.Cells.Length);
+        int calls = 0;
+        Solver.Create(model.Model).WithSeed(5).WithAcceptor(Acceptor.SimulatedAnnealing())
+            .OnBestSolutionChanged((score, _) =>
+            {
+                calls++;
+                Assert.Equal(score, ScratchEvaluator.Total(model.Snapshot.Constraints, model.Snapshot.Entities, assigned));
+            })
+            .TerminateAfterSteps(3_000).Solve();
+        Assert.True(calls >= 2);
+    }
+
+    [Fact]
+    public void Solve_WhileTheSameSolverIsRunning_Throws()
+    {
+        var solver = Solver.Create(new SixShifts().Model).TerminateAfterSteps(100);
+        InvalidOperationException? nested = null;
+        solver.OnBestSolutionChanged((_, _) =>
+        {
+            if (nested is null)
+            {
+                nested = new InvalidOperationException("not refused");
+                nested = Record.Exception(() => solver.Solve()) as InvalidOperationException;
+            }
+        });
+
+        var result = solver.Solve();
+
+        Assert.Contains("already running", nested?.Message);
+        Assert.Equal(100, result.Steps);
+        Assert.Equal(100, solver.Solve().Steps);        // usable again afterwards
+    }
+
+    [Fact]
+    public void Solve_AfterAFailure_CanBeCalledAgain()
+    {
+        var six = new SixShifts();
+        bool fail = true;
+        var solver = Solver.Create(six.Model).TerminateAfterSteps(10)
+            .OnBestSolutionChanged((_, _) => _ = fail ? throw new FormatException("callback") : 0);
+        Assert.Throws<FormatException>(() => solver.Solve());
+        fail = false;
+        Assert.Equal(10, solver.Solve().Steps);
+    }
+
+    [Fact]
     public void FullAssert_PassesOnPureModel()
     {
         var result = Solver.Create(PlanningModelOf(new RandomModel(24))).WithSeed(9).WithFullAssert()

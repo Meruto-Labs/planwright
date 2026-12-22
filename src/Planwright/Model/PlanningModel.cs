@@ -35,6 +35,7 @@ public sealed class PlanningModel<TEntity, TValue>
     private readonly TEntity[] _entities;
     private readonly TValue[] _values;
     private readonly List<Func<TEntity, bool>> _pins = [];
+    private readonly List<Func<TEntity, TValue, bool>> _allowed = [];
     private readonly ConstraintBuilder<TEntity> _constraints = new();
     private Func<TEntity[], RowLayout>? _rowBuilder;
 
@@ -53,6 +54,20 @@ public sealed class PlanningModel<TEntity, TValue>
     {
         ArgumentNullException.ThrowIfNull(isPinned);
         _pins.Add(isPinned);
+        return this;
+    }
+
+    /// <summary>
+    /// Limits the values an entity may take, for example to technicians who have the skill. The search then never tries
+    /// the others, so the result cannot contain them. Several calls combine with AND.
+    /// Evaluated once for every entity and value when <c>Solver.Create</c> is called; every entity needs at least one
+    /// allowed value. Pinned entities keep their value whether it is allowed or not.
+    /// Use a hard rule instead when a plan that breaks it is still better than none, or when the explanation should show it.
+    /// </summary>
+    public PlanningModel<TEntity, TValue> Allow(Func<TEntity, TValue, bool> isAllowed)
+    {
+        ArgumentNullException.ThrowIfNull(isAllowed);
+        _allowed.Add(isAllowed);
         return this;
     }
 
@@ -135,7 +150,43 @@ public sealed class PlanningModel<TEntity, TValue>
         }
 
         RowLayout? rows = _rowBuilder?.Invoke(_entities);
-        return new ModelSnapshot<TEntity, TValue>(_entities, _values, _variable, pinned, pinnedValueIndex, rows, constraints);
+        return new ModelSnapshot<TEntity, TValue>(_entities, _values, _variable, pinned, pinnedValueIndex, rows, constraints)
+        {
+            AllowedValues = AllowedValues(pinned),
+        };
+    }
+
+    /// <summary>Per entity the allowed value indexes in ascending order; null when nothing is excluded.</summary>
+    private int[][]? AllowedValues(bool[] pinned)
+    {
+        if (_allowed.Count == 0)
+        {
+            return null;
+        }
+
+        bool anyExcluded = false;
+        var all = Enumerable.Range(0, _values.Length).ToArray();
+        var result = new int[_entities.Length][];
+        for (int i = 0; i < result.Length; i++)
+        {
+            var entity = _entities[i];
+            result[i] = pinned[i] ? all : Array.FindAll(all, v => _allowed.TrueForAll(a => a(entity, _values[v])));
+            if (result[i].Length == 0)
+            {
+                throw new ArgumentException($"Allow excludes every value for the entity '{entity}'.");
+            }
+
+            if (result[i].Length == all.Length)
+            {
+                result[i] = all;                // one shared array for all entities without a restriction
+            }
+            else
+            {
+                anyExcluded = true;
+            }
+        }
+
+        return anyExcluded ? result : null;
     }
 
     private static RowLayout BuildRows<TRow, TOrder>(TEntity[] entities, Func<TEntity, TRow> row, Func<TEntity, TOrder> order)
@@ -251,6 +302,9 @@ internal sealed class ModelSnapshot<TEntity, TValue>
     /// <summary>Value index of a pinned entity, otherwise -1.</summary>
     public int[] PinnedValueIndex { get; }
 
+    /// <summary>Per entity the allowed value indexes in ascending order; null when every entity may take every value.</summary>
+    public int[][]? AllowedValues { get; init; }
+
     /// <summary>Per row, entity indexes ordered by the sequence order; null without Sequence.</summary>
     public int[][]? Rows { get; }
 
@@ -260,6 +314,9 @@ internal sealed class ModelSnapshot<TEntity, TValue>
     public int[]? RowOf { get; }
 
     public int[]? PositionInRow { get; }
+
+    public bool IsAllowed(int entity, int valueIndex) =>
+        AllowedValues is null || Array.BinarySearch(AllowedValues[entity], valueIndex) >= 0;
 
     public IReadOnlyList<ConstraintDefinition<TEntity>> Constraints { get; }
 }

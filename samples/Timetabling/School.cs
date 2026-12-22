@@ -69,14 +69,13 @@ public sealed record School(IReadOnlyList<Lesson> Lessons, IReadOnlyList<SchoolC
             select new Place(day, period, room);
 
         var model = PlanningModel.For<Lesson, Place>(l => l.Place, lessons, places)
+            .Allow((lesson, place) => place.Room.Seats >= lesson.Class.Students && (place.Room.IsLab || !lesson.NeedsLab))
             .Constraints(c =>
             {
                 // The key says what must be unique, so these rules need no Where.
                 c.ForEachPair("Room used twice", key: l => l.Place).Penalize(HardSoftScore.OfHard(1));
                 c.ForEachPair("Class in two lessons", key: l => (l.Class, l.Place.Day, l.Place.Period)).Penalize(HardSoftScore.OfHard(1));
                 c.ForEachPair("Teacher in two lessons", key: l => (l.Teacher, l.Place.Day, l.Place.Period)).Penalize(HardSoftScore.OfHard(1));
-                c.ForEach("Room too small").Where(l => l.Place.Room.Seats < l.Class.Students).Penalize(HardSoftScore.OfHard(1));
-                c.ForEach("Lab needed").Where(l => l.NeedsLab && !l.Place.Room.IsLab).Penalize(HardSoftScore.OfHard(1));
 
                 c.ForEachGroup("Free period in between", key: l => (l.Class, l.Place.Day), orderBy: l => l.Place.Period)
                     .Penalize(g => HardSoftScore.OfSoft(5 * FreePeriods(g.Members)));

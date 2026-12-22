@@ -14,10 +14,10 @@ internal static class ConstructionHeuristic
 
     /// <summary>
     /// Returns false when <paramref name="stop"/> asked it to stop (cancellation or the time limit). The assignment
-    /// is complete either way: after a stop the remaining entities take the first value without evaluation.
+    /// is complete either way: after a stop the remaining entities take their first allowed value without evaluation.
     /// </summary>
     public static bool Run<TEntity, TValue>(
-        ScoreDirector<TEntity, TValue> director, bool[] pinned, Func<bool> stop)
+        ScoreDirector<TEntity, TValue> director, bool[] pinned, Func<bool> stop, int[][]? allowedValues = null)
         where TEntity : class
         where TValue : notnull
     {
@@ -30,14 +30,17 @@ internal static class ConstructionHeuristic
             }
 
             stopped = stopped || stop();
-            int best = 0;
+            var allowed = allowedValues?[entity];
+            int count = allowed?.Length ?? director.ValueCount;
+            int best = allowed?[0] ?? 0;
             if (!stopped)
             {
                 HardSoftScore bestScore = default;
-                for (int value = 0; value < director.ValueCount; value++)
+                for (int i = 0; i < count; i++)
                 {
+                    int value = allowed?[i] ?? i;
                     director.Assign(entity, value);
-                    if (value == 0 || director.Score > bestScore)
+                    if (i == 0 || director.Score > bestScore)
                     {
                         bestScore = director.Score;
                         best = value;

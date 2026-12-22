@@ -119,10 +119,9 @@ public sealed class Dispatcher(long quickSteps)
         // The waiting list comes first: a search that is cancelled at once gives new jobs the first value.
         var model = PlanningModel.For<Job, Technician>(j => j.Technician, jobs, [waiting, .. ServiceDay.Technicians])
             .Pin(j => j.Start <= now)
+            .Allow((job, technician) => technician == waiting || technician.Skills.Contains(job.Skill))
             .Constraints(c =>
             {
-                c.ForEach("Missing skill").Where(j => j.Technician != waiting && !j.Technician.Skills.Contains(j.Skill))
-                    .Penalize(HardSoftScore.OfHard(1));
                 c.ForEachPair("Two jobs at once", key: j => j.Technician)
                     .Where((a, b) => a.Technician != waiting && a.Start < b.End && b.Start < a.End)
                     .Penalize(HardSoftScore.OfHard(1));
