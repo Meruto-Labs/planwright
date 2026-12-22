@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- New default search: with a time or step limit, `Solve` uses `Acceptor.SelfTuningAnnealing()`. It measures how much moves change the score and derives its temperatures from that. The API is unchanged, but the plan found for a given seed differs from 1.0. `WithAcceptor(Acceptor.LateAcceptance())` brings back the search of 1.0 for plans that are built from scratch.
+- Unchanged: a search that `TerminateAfterUnimprovedSteps` or `TerminateWhenScoreReaches` can end still uses Late Acceptance.
+- Fixed: repairing a plan with a broken hard rule could trade away the soft score and not win it back.
+- Benchmark tool: `--acceptor auto` measures the new default. The published measurements are unchanged and were taken before it.
+
 ## 1.0.0
 
 The API is stable from here on: no breaking changes before 2.0. Code written for 0.2.0 compiles unchanged; packing the library checks that.

@@ -143,7 +143,7 @@ Questions and ideas are welcome in [Discussions](https://github.com/Meruto-Labs/
   entities that share a key. Groups can be ordered (`orderBy`) and offer `Runs(...)` for rules about consecutive members.
 - **Allowed values.** `model.Allow((job, tech) => ...)` limits the values per entity. The others are never tried, so the result cannot contain them.
 - **Incremental scoring.** When a move changes one entity, only the pairs and groups that entity belongs to are recomputed.
-- **Search.** A greedy construction step, then local search with Late Acceptance (default), Tabu or Simulated Annealing.
+- **Search.** A greedy construction step, then local search. The default is an annealing search that tunes itself; Late Acceptance, Tabu and Simulated Annealing can be chosen instead.
 - **Explanation.** `result.Explanation` lists every constraint's total and every place a constraint contributed.
   `Console.WriteLine(result.Explanation)` prints a readable breakdown.
 
@@ -156,8 +156,8 @@ scratch and compared with the incremental score. It is slow and meant for tests.
 ### Reproducibility
 
 The same model, seed and **step limit** (`TerminateAfterSteps`) give the same result on every machine and .NET version.
-With only a time limit the search stops wherever the clock says, so results can differ between runs. Simulated annealing
-also cools by the clock in that case and takes a different path each run; give it a step limit when you need identical results.
+With only a time limit the search stops wherever the clock says, so results can differ between runs. Annealing, the
+default, also cools by the clock in that case and takes a different path each run; set a step limit when you need identical results.
 
 ### Changing an existing plan
 
@@ -172,9 +172,8 @@ var result = Solver.Create(model)
 
 The result is never worse than the completed starting plan, also when the search is cancelled. Two things to know:
 
-- A finished plan is often one that every single move makes worse. When it makes no progress, the search therefore applies a few
-  random moves and goes on from there; the best plan is kept. An acceptor you set yourself is used as it is, and
-  `Acceptor.LateAcceptance()` can then stay where it started.
+- A finished plan is often one that every single move makes worse. The default search leaves such a plan and keeps the best one it
+  has seen. An acceptor you set yourself is used as it is, and `Acceptor.LateAcceptance()` can then stay where it started.
 - To keep changes small, add a rule that penalizes every entity whose value differs from the old one. `Pin` fixes what must not change at all.
 
 While `Solve` runs, the entities hold values that are being tried out. A program that shows the current plan meanwhile
@@ -182,9 +181,14 @@ should solve on copies, as the LiveReplanning sample does. Inside `OnBestSolutio
 
 ### Choosing an acceptor
 
-The default is Late Acceptance, which needs no tuning and does not depend on the size of your scores. On the rostering
-benchmark below, simulated annealing was clearly better: `.WithAcceptor(Acceptor.SimulatedAnnealing(50, 0.2, 1000))`. Its
-temperatures are in units of your soft score, so try it when the default stalls and adjust them to your weights.
+Most models need none. With a time or step limit the default is `Acceptor.SelfTuningAnnealing()`: it measures how much moves change
+your score and sets its temperatures from that, so the size of your weights does not matter. It works in rounds that become
+longer, so a search that is cancelled early still returns a finished round.
+
+When `TerminateAfterUnimprovedSteps` or `TerminateWhenScoreReaches` can end the search, the default is Late Acceptance, which goes
+downhill directly. Annealing improves nothing for long stretches and would be stopped too soon.
+
+`Acceptor.SimulatedAnnealing(start, end, hardWeight)` lets you set the temperatures yourself, in units of your soft score.
 
 ## Limits
 
@@ -201,7 +205,7 @@ Measured on the Nurse Rostering Benchmark Instances 1 to 10 (5 seeds, 300 s limi
 - OR-Tools CP-SAT with one worker ended behind Planwright on 8 of the 10 instances and found no feasible roster on the largest one. One worker is CP-SAT's weaker configuration: its parallel helper strategies need more workers.
 - OR-Tools CP-SAT with all 16 cores reached the best known value on 7 of the 10 instances and ended ahead of Planwright on 8 (level on one, behind on one). If you need proven optima and have the cores, use CP-SAT.
 - The model written for Planwright is not much shorter than the CP-SAT one (127 against 145 lines), so the project's own go/no-go rule, which asked for half, was not met.
-- The acceptor was tuned on these same instances; the default acceptor (Late Acceptance) does clearly worse on this problem.
+- The acceptor was tuned on these same instances; the default acceptor of that version (Late Acceptance) did clearly worse on this problem. The self-tuning default of 1.1 is not part of these measurements.
 
 ## Building
 

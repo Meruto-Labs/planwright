@@ -5,7 +5,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>Planwright</PackageId>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Authors>Meruto Labs</Authors>
     <Description>A planning and scheduling solver for .NET. Describe the rules of a rostering, timetabling or assignment problem in plain C#; local search finds a good assignment and explains which rules the result breaks. No runtime dependencies.</Description>
     <PackageTags>planning;scheduling;rostering;timetabling;optimization;solver;constraint;local-search;simulated-annealing;tabu-search</PackageTags>
@@ -21,7 +21,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <!-- Packing fails when the public API breaks code that compiles against this version, or differs between frameworks. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.2.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

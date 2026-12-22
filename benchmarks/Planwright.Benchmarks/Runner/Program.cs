@@ -3,7 +3,7 @@ using Planwright.Benchmarks.Nrp;
 using Planwright.Benchmarks.Runner;
 
 // Usage: --data <dir> [--instances 1-10] [--seeds 5] [--limit 300] [--out docs/benchmarks.md]
-//        [--commit <hash>] [--solvers planwright,cpsat-1,cpsat-all] [--acceptor la:400|sa:50:0.5:200|tabu:7:64] [--note "text"]... [--resume]
+//        [--commit <hash>] [--solvers planwright,cpsat-1,cpsat-all] [--acceptor auto|la:400|sa:50:0.5:200|tabu:7:64] [--note "text"]... [--resume]
 // --resume keeps the records already in the .csv next to --out and runs only what is missing. It refuses when those
 // records were taken with another time limit, acceptor or number of cores, or when the file does not say.
 // Best known values: http://www.schedulingbenchmarks.org/nrp/ (read 2026-12-09).
@@ -38,7 +38,7 @@ var notes = args.Select((a, i) => (a, i)).Where(x => x.a == "--note" && x.i + 1 
 
 string acceptorText = Option("--acceptor") ?? "la";
 BenchmarkRunner.ParseAcceptor(acceptorText);   // fail early on a bad option
-notes.Insert(0, $"Planwright acceptor: `{acceptorText}` (la = Late Acceptance, sa = Simulated Annealing, tabu = Tabu; numbers are its parameters).");
+notes.Insert(0, $"Planwright acceptor: `{acceptorText}` (auto = self-tuning annealing, la = Late Acceptance, sa = Simulated Annealing, tabu = Tabu; numbers are its parameters).");
 
 var records = new List<RunRecord>();
 var bestKnown = new Dictionary<int, long>();

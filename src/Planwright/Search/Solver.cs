@@ -23,8 +23,8 @@ public static class Solver
 
 /// <summary>
 /// Searches for the best assignment. Single-threaded. The same model, seed and step limit give the same result.
-/// With only a time limit the search stops at a machine-dependent point, and simulated annealing, which cools
-/// by the clock in that case, also takes a different path from run to run.
+/// With only a time limit the search stops at a machine-dependent point, and simulated annealing (the default), which
+/// cools by the clock in that case, also takes a different path from run to run.
 /// </summary>
 public sealed class Solver<TEntity, TValue>
     where TEntity : class
@@ -53,7 +53,8 @@ public sealed class Solver<TEntity, TValue>
         return this;
     }
 
-    /// <summary>Replaces the default way of deciding which moves are kept; see <see cref="Acceptor"/>.</summary>
+    /// <summary>Replaces the default way of deciding which moves are kept. The default is <see cref="Acceptor.SelfTuningAnnealing"/>,
+    /// or <see cref="Acceptor.LateAcceptance"/> when a target score or a number of unimproved steps can end the search.</summary>
     public Solver<TEntity, TValue> WithAcceptor(Acceptor acceptor)
     {
         ArgumentNullException.ThrowIfNull(acceptor);
@@ -122,7 +123,7 @@ public sealed class Solver<TEntity, TValue>
     /// </summary>
     /// <remarks>
     /// A finished plan often is one that every single move makes worse. Unless <see cref="WithAcceptor"/> says otherwise,
-    /// the search leaves such a plan by applying a few random moves whenever it makes no progress; the best plan is kept.
+    /// the search leaves such a plan and keeps the best one it has seen.
     /// An acceptor set with <see cref="WithAcceptor"/> is used as it is, and <see cref="Acceptor.LateAcceptance"/> can
     /// then stay where it started.
     /// </remarks>
@@ -205,7 +206,7 @@ public sealed class Solver<TEntity, TValue>
                     BestScore = bestScore,
                     StopRequested = StopRequested,
                 };
-                var acceptor = _acceptor ?? new LateAcceptanceAcceptor(LateAcceptanceAcceptor.DefaultHistorySize, restarts: _startFromCurrentValues);
+                var acceptor = _acceptor ?? DefaultAcceptor();
                 var run = acceptor.CreateRun(bestScore);
                 long unimproved = 0;
                 double? timeProgress = null;
@@ -292,6 +293,15 @@ public sealed class Solver<TEntity, TValue>
             final.Score, _model.Constraints.Select(c => c.Name).ToArray(), final.Matches());
         return new SolveResult(bestScore, status, steps, watch.Elapsed, explanation);
     }
+
+    /// <summary>
+    /// Annealing finds its best plans at the end of a round and improves nothing for long stretches before that. A search
+    /// that ends after a streak without improvement, or at a target, is better served by one that goes straight downhill.
+    /// </summary>
+    private Acceptor DefaultAcceptor() =>
+        (_stepLimit is not null || _timeLimit is not null) && _unimprovedStepLimit is null && _targetScore is null
+            ? Acceptor.SelfTuningAnnealing()
+            : new LateAcceptanceAcceptor(LateAcceptanceAcceptor.DefaultHistorySize, restarts: _startFromCurrentValues);
 
     private static void SaveBest(ScoreDirector<TEntity, TValue> director, int[] best)
     {

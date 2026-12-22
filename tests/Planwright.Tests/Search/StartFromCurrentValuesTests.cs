@@ -48,8 +48,10 @@ public class StartFromCurrentValuesTests
         Assert.Same(Values[2], cells[1].Value);
     }
 
-    [Fact]
-    public void DefaultAcceptor_LeavesAPlanThatEverySingleMoveMakesWorse()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]          // a target selects late acceptance, which needs its restarts here
+    public void DefaultAcceptor_LeavesAPlanThatEverySingleMoveMakesWorse(bool withTarget)
     {
         // Both cells are due at the same time. Value 1 can do both, value 2 only cell 0, value 0 is the waiting list.
         // Cell 0 is with value 1 and cell 1 waits. The way out: first move cell 0 to value 2 (worse: it was promised
@@ -64,7 +66,8 @@ public class StartFromCurrentValuesTests
                 c.ForEach("Promise broken").Where(x => x.Day == 0 && x.Value.Id != 1).Penalize(HardSoftScore.OfSoft(10));
             });
 
-        var result = Solver.Create(model).StartFromCurrentValues().WithSeed(1).WithFullAssert().TerminateAfterSteps(20_000).Solve();
+        var solver = Solver.Create(model).StartFromCurrentValues().WithSeed(1).WithFullAssert().TerminateAfterSteps(20_000);
+        var result = (withTarget ? solver.TerminateWhenScoreReaches(HardSoftScore.Zero) : solver).Solve();
 
         Assert.Equal(HardSoftScore.OfSoft(-10), result.Score);
         Assert.Equal(20_000, result.Steps);

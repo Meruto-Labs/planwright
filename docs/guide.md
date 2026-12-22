@@ -196,5 +196,5 @@ perfect score for a wrong plan, and the solver will find that plan.
 1. Print `result.Explanation`. It names the rules that cost most and, for hard rules, the entities involved.
 2. A hard rule stays broken: check by hand whether the plan is possible at all. Three large meetings at once do not fit into two large rooms.
 3. Give it more time and see whether the score still improves.
-4. Try another acceptor. Simulated annealing did best on the [nurse rostering benchmark](benchmarks.md); its temperatures are in units of your soft score.
+4. Do not end the search with `TerminateAfterUnimprovedSteps` when quality matters more than time: a time or step limit selects the stronger default search.
 5. Return graded penalties. A rule that only says "broken" gives the search nothing to follow.

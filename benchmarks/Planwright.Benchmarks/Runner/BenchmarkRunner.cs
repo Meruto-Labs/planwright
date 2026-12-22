@@ -79,19 +79,20 @@ public static class BenchmarkRunner
         return best;
     }
 
-    /// <summary>Parses "la:400", "sa:50:0.5:200" (start temperature, end temperature, hard weight) or "tabu:7:64"; missing numbers take the library defaults.</summary>
+    /// <summary>Parses "auto" (self-tuning annealing), "la:400", "sa:50:0.5:200" (start temperature, end temperature, hard weight) or "tabu:7:64"; missing numbers take the library defaults.</summary>
     public static Acceptor ParseAcceptor(string text)
     {
         string[] p = text.Split(':');
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         return p[0] switch
         {
+            "auto" => Acceptor.SelfTuningAnnealing(),
             "la" => p.Length > 1 ? Acceptor.LateAcceptance(int.Parse(p[1], inv)) : Acceptor.LateAcceptance(),
             "sa" => p.Length > 3
                 ? Acceptor.SimulatedAnnealing(double.Parse(p[1], inv), double.Parse(p[2], inv), long.Parse(p[3], inv))
                 : Acceptor.SimulatedAnnealing(),
             "tabu" => p.Length > 2 ? Acceptor.Tabu(int.Parse(p[1], inv), int.Parse(p[2], inv)) : Acceptor.Tabu(),
-            _ => throw new ArgumentException($"Unknown acceptor '{text}'. Use la[:history], sa[:startTemperature:endTemperature:hardWeight] or tabu[:tenure:candidates]."),
+            _ => throw new ArgumentException($"Unknown acceptor '{text}'. Use auto, la[:history], sa[:startTemperature:endTemperature:hardWeight] or tabu[:tenure:candidates]."),
         };
     }
 

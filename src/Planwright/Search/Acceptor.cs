@@ -9,7 +9,8 @@ public abstract class Acceptor
 
     /// <summary>
     /// Late Acceptance Hill Climbing: a move is kept when the new score is at least as good as the current
-    /// score or as the score <paramref name="historySize"/> steps ago. The default acceptor.
+    /// score or as the score <paramref name="historySize"/> steps ago. It needs no limit to work towards, so it is the
+    /// default when the end of the search is not known in advance.
     /// </summary>
     public static Acceptor LateAcceptance(int historySize = LateAcceptanceAcceptor.DefaultHistorySize)
     {
@@ -53,6 +54,14 @@ public abstract class Acceptor
         ArgumentOutOfRangeException.ThrowIfLessThan(hardWeight, 1);
         return new SimulatedAnnealingAcceptor(startTemperature, endTemperature, hardWeight);
     }
+
+    /// <summary>
+    /// Simulated annealing that measures its own temperatures: the first steps go downhill only and record how much
+    /// moves change the score. The search then cools in rounds that become longer, the last one up to the step or time
+    /// limit, so it also has a good result when it is cancelled early or has no limit. Multiplying all weights by the
+    /// same number changes nothing. This is the default when the search is ended by a step or time limit alone.
+    /// </summary>
+    public static Acceptor SelfTuningAnnealing() => new SelfTuningAnnealingAcceptor();
 
     /// <summary>Creates fresh state for one solve.</summary>
     internal abstract AcceptorRun CreateRun(HardSoftScore initialScore);
@@ -324,6 +333,139 @@ internal sealed class SimulatedAnnealingAcceptor(double startTemperature, double
             }
 
             return true;
+        }
+    }
+}
+
+/// <summary>
+/// Annealing with one temperature for hard and one for soft differences, both derived from a sample of moves. The
+/// factors were chosen on nine problems and then checked on twelve others.
+/// </summary>
+internal sealed class SelfTuningAnnealingAcceptor : Acceptor
+{
+    internal override AcceptorRun CreateRun(HardSoftScore initialScore) => new Run();
+
+    private sealed class Run : AcceptorRun
+    {
+        private const int SampleSteps = 1_000;
+        private const double SampleShare = 0.02;            // of the run, when that is less than SampleSteps
+        private const long FirstRound = 20_000;             // steps; every round is twice as long as the one before
+        private const int RefreshInterval = 64;
+
+        private const double SoftStart = 0.2;               // times the mean soft loss
+        private const double SoftStartInfeasible = 1.0;     // the same while a hard rule is broken: soft losses matter less then
+        private const double SoftEnd = 0.05;                // times a small soft loss
+        private const double HardStart = 0.1;               // times a small hard loss
+        private const double HardEnd = 0.05;
+
+        private readonly List<double> _softLosses = [];     // of moves that leave the hard part as it is
+        private readonly List<double> _mixedLosses = [];    // soft losses of the other moves
+        private readonly List<double> _hardLosses = [];
+        private long _step;
+        private bool _tuned;
+        private long _roundStart, _roundLength = FirstRound;
+        private double _finalFrom;                          // progress at which the final round started
+        private bool _final;
+        private double _softStart, _softStartInfeasible, _softEnd, _hardStart, _hardEnd;
+        private double _soft, _softInfeasible, _hard;       // current temperatures
+
+        public override bool Step<TEntity, TValue>(SearchContext<TEntity, TValue> context)
+        {
+            if (!context.Selector.TryNext(context.Rng, context.Move))
+            {
+                return false;
+            }
+
+            double progress = context.Progress ?? 0;
+            if (!_tuned && (_step >= SampleSteps || progress > SampleShare))
+            {
+                Tune();
+                StartRound(progress);
+            }
+            else if (_tuned && !_final && _step - _roundStart >= _roundLength)
+            {
+                _roundLength *= 2;
+                StartRound(progress);
+            }
+            else if (_tuned && _step % RefreshInterval == 0)
+            {
+                Cool(_final ? (progress - _finalFrom) / (1 - _finalFrom) : (double)(_step - _roundStart) / _roundLength);
+            }
+
+            _step++;
+            var current = context.Director.Score;
+            context.Apply(context.Move);
+            var candidate = context.Director.Score;
+            double hard = (double)candidate.Hard - current.Hard;
+            double soft = (double)candidate.Soft - current.Soft;
+            if (!_tuned)
+            {
+                Record(hard, soft);
+            }
+
+            if (candidate < current && !(_tuned && Accepts(hard, soft, current.IsFeasible, context.Rng)))
+            {
+                context.Undo(context.Move);
+            }
+
+            return true;
+        }
+
+        private bool Accepts(double hard, double soft, bool feasible, Xoshiro256 rng) =>
+            rng.NextDouble() < Math.Exp((hard / _hard) + (Math.Min(soft, 0) / (feasible ? _soft : _softInfeasible)));
+
+        private void Record(double hard, double soft)
+        {
+            if (hard < 0)
+            {
+                _hardLosses.Add(-hard);
+            }
+
+            if (soft < 0)
+            {
+                (hard == 0 ? _softLosses : _mixedLosses).Add(-soft);
+            }
+        }
+
+        /// <summary>
+        /// The run is cut into rounds that cool completely, so that a search that is cancelled, or whose limit is far
+        /// away, has a finished round to show. The final round lasts until the limit; it is at least half of the run.
+        /// </summary>
+        private void StartRound(double progress)
+        {
+            double remainingSteps = progress > 0 ? _step / progress * (1 - progress) : double.PositiveInfinity;
+            _final = remainingSteps < 3.0 * _roundLength;   // no room for this round and one of twice the length
+            _finalFrom = progress;
+            _roundStart = _step;
+            Cool(0);
+        }
+
+        private void Tune()
+        {
+            _tuned = true;
+            var softLosses = _softLosses.Count > 0 ? _softLosses : _mixedLosses;
+            double mean = softLosses.Count > 0 ? softLosses.Average() : 1;
+            _softStart = SoftStart * mean;
+            _softStartInfeasible = SoftStartInfeasible * mean;
+            _softEnd = Math.Min(SoftEnd * Small(softLosses), _softStart);
+            double hardLoss = Small(_hardLosses);
+            _hardStart = HardStart * hardLoss;
+            _hardEnd = HardEnd * hardLoss;
+        }
+
+        /// <summary>The 5% quantile: a small loss, but not one odd value.</summary>
+        private static double Small(List<double> losses)
+        {
+            losses.Sort();
+            return losses.Count > 0 ? losses[losses.Count / 20] : 1;
+        }
+
+        /// <summary>Sets the temperatures for the given share of the round.</summary>
+        private void Cool(double share)
+        {
+            _soft = SimulatedAnnealingAcceptor.Temperature(_softStart, _softEnd, share);
+            _softInfeasible = SimulatedAnnealingAcceptor.Temperature(_softStartInfeasible, _softEnd, share);
+            _hard = SimulatedAnnealingAcceptor.Temperature(_hardStart, _hardEnd, share);
         }
     }
 }

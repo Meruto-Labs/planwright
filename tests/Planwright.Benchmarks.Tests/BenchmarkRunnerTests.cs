@@ -31,6 +31,7 @@ public class BenchmarkRunnerTests
     [Fact]
     public void ParseAcceptor_AcceptsAllKinds_RejectsUnknown()
     {
+        Assert.NotNull(BenchmarkRunner.ParseAcceptor("auto"));
         Assert.NotNull(BenchmarkRunner.ParseAcceptor("la"));
         Assert.NotNull(BenchmarkRunner.ParseAcceptor("la:1000"));
         Assert.NotNull(BenchmarkRunner.ParseAcceptor("sa"));
