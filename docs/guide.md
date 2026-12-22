@@ -11,6 +11,7 @@ How to turn a planning problem into a Planwright model. Every code block on this
 - [Rosters: declare the rows](#rosters-declare-the-rows)
 - [Repairing a plan](#repairing-a-plan)
 - [In a web application](#in-a-web-application)
+- [Using several cores](#using-several-cores)
 - [Testing a model](#testing-a-model)
 - [When the result is not good enough](#when-the-result-is-not-good-enough)
 
@@ -179,6 +180,21 @@ var result = await Task.Run(() => Solver.Create(model)
 ```
 
 A cancelled solve does not throw. It returns the best plan found, with `Status` set to `Cancelled`.
+
+## Using several cores
+
+`WithWorkers` runs several independent searches at the same time and keeps the best plan:
+
+```csharp
+var result = Solver.Create(model)
+    .WithWorkers(4)
+    .TerminateAfterSteps(20_000)            // for each worker
+    .Solve();
+```
+
+The workers search on copies of the entities. A rule that uses an entity as a dictionary key, or compares it with one
+particular object, does not recognise the copy; use an id instead. In a web application, remember that the
+workers of all requests share the same cores.
 
 ## Testing a model
 

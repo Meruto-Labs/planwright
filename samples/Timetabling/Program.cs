@@ -5,7 +5,8 @@ var school = School.Create();
 
 var result = Solver.Create(school.Model)
     .WithSeed(1)
-    .TerminateAfterSteps(1_000_000)         // a step limit, so that every run prints the same timetable
+    .WithWorkers(4)                         // four searches at the same time, the best one wins
+    .TerminateAfterSteps(300_000)           // for each worker; with a step limit every run prints the same timetable
     .Solve();
 
 Console.WriteLine($"{result.Steps:N0} steps in {result.Elapsed.TotalSeconds:F1} s");

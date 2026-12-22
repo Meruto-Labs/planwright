@@ -290,7 +290,7 @@ internal sealed class ModelSnapshot<TEntity, TValue>
         }
     }
 
-    public IReadOnlyList<TEntity> Entities { get; }
+    public IReadOnlyList<TEntity> Entities { get; private set; }
 
     public IReadOnlyList<TValue> Values { get; }
 
@@ -314,6 +314,14 @@ internal sealed class ModelSnapshot<TEntity, TValue>
     public int[]? RowOf { get; }
 
     public int[]? PositionInRow { get; }
+
+    /// <summary>The same model about other entity objects, in the same order.</summary>
+    public ModelSnapshot<TEntity, TValue> WithEntities(IReadOnlyList<TEntity> entities)
+    {
+        var copy = (ModelSnapshot<TEntity, TValue>)MemberwiseClone();
+        copy.Entities = entities;
+        return copy;
+    }
 
     public bool IsAllowed(int entity, int valueIndex) =>
         AllowedValues is null || Array.BinarySearch(AllowedValues[entity], valueIndex) >= 0;

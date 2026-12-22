@@ -116,6 +116,20 @@ public class GuideSnippets
     }
 
     [Fact]
+    public void SeveralCores()
+    {
+        var duties = Duties();
+        var model = PlanningModel.For<Duty, Worker>(d => d.Worker, duties, workers)
+            .Constraints(c => c.ForEachGroup("Even workload", key: d => d.Worker).Penalize(g => HardSoftScore.OfSoft(g.Count * g.Count)));
+        var result = Solver.Create(model)
+            .WithWorkers(4)
+            .TerminateAfterSteps(20_000)            // for each worker
+            .Solve();
+        Assert.Equal(80_000, result.Steps);
+        Assert.Equal(HardSoftScore.OfSoft(-50), result.Score);
+    }
+
+    [Fact]
     public async Task WebApplication()
     {
         var duties = Duties();

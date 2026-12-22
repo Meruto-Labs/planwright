@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 
 namespace Planwright;
 
@@ -19,10 +21,13 @@ public static class Solver
     /// clock never steers a step-limited run; the elapsed share of the time limit is used only without one.
     /// </summary>
     internal static double? SearchProgress(double? timeShare, double? stepShare) => stepShare ?? timeShare;
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = nameof(MemberwiseClone))]
+    internal static extern object ShallowCopy(object entity);
 }
 
 /// <summary>
-/// Searches for the best assignment. Single-threaded. The same model, seed and step limit give the same result.
+/// Searches for the best assignment, on one thread unless <see cref="WithWorkers"/> says otherwise. The same model, seed and step limit give the same result.
 /// With only a time limit the search stops at a machine-dependent point, and simulated annealing (the default), which
 /// cools by the clock in that case, also takes a different path from run to run.
 /// </summary>
@@ -37,6 +42,7 @@ public sealed class Solver<TEntity, TValue>
     private Acceptor? _acceptor;
     private bool _fullAssert;
     private bool _startFromCurrentValues;
+    private int _workers = 1;
     private TimeSpan? _timeLimit;
     private long? _stepLimit;
     private long? _unimprovedStepLimit;
@@ -134,6 +140,31 @@ public sealed class Solver<TEntity, TValue>
     }
 
     /// <summary>
+    /// Runs this many independent searches at the same time, each on its own thread, and returns the best plan of them;
+    /// 1 without this call. More workers than physical processor cores bring little.
+    /// </summary>
+    /// <remarks>
+    /// <para>The rules are called from several threads at once, so they must not change shared data, not even a cache.</para>
+    /// <para>
+    /// Every worker searches on shallow copies of the entities; the entities of the model are touched only by the thread
+    /// that called <c>Solve</c>. A rule must therefore look at the properties of an entity, not at which object it is,
+    /// and the planning variable must be stored in the entity itself. <c>Solve</c> throws an
+    /// <see cref="InvalidOperationException"/> when it notices that one of these does not hold.
+    /// </para>
+    /// <para>
+    /// Limits on steps count for each worker, and <see cref="SolveResult.Steps"/> is the total. With a step limit the
+    /// result is the same every time and never worse than that of one worker with the same seed. A target score that one worker
+    /// reaches ends the search of all.
+    /// </para>
+    /// </remarks>
+    public Solver<TEntity, TValue> WithWorkers(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        _workers = count;
+        return this;
+    }
+
+    /// <summary>
     /// Runs the search. On return the entities hold the best assignment found.
     /// At least one termination must be set.
     /// The search tries values out on the entities themselves, so do not read them from another thread while it runs;
@@ -198,68 +229,13 @@ public sealed class Solver<TEntity, TValue>
             bestScore = director.Score;
             _onBest?.Invoke(bestScore, watch.Elapsed);
 
-            var selector = new MoveSelector<TEntity, TValue>(_model, director);
-            if (status == SolveStatus.Completed && selector.HasAnyMove && !TargetReached(bestScore))
+            if (status == SolveStatus.Completed && !TargetReached(bestScore) && new MoveSelector<TEntity, TValue>(_model, director).HasAnyMove)
             {
-                var context = new SearchContext<TEntity, TValue>(director, selector, new Xoshiro256(_seed), _fullAssert)
-                {
-                    BestScore = bestScore,
-                    StopRequested = StopRequested,
-                };
-                var acceptor = _acceptor ?? DefaultAcceptor();
-                var run = acceptor.CreateRun(bestScore);
-                long unimproved = 0;
-                double? timeProgress = null;
-                while (true)
-                {
-                    if (steps >= _stepLimit || unimproved >= _unimprovedStepLimit)
-                    {
-                        break;
-                    }
-
-                    if (steps % ClockCheckInterval == 0)
-                    {
-                        if (cancellationToken.IsCancellationRequested)
-                        {
-                            status = SolveStatus.Cancelled;
-                            break;
-                        }
-
-                        if (watch.Elapsed >= _timeLimit)
-                        {
-                            break;
-                        }
-
-                        timeProgress = _timeLimit is { } limit && limit > TimeSpan.Zero ? watch.Elapsed / limit : null;
-                    }
-
-                    double? stepProgress = _stepLimit is > 0 ? (double)steps / _stepLimit.Value : null;
-                    context.Progress = Solver.SearchProgress(timeProgress, stepProgress);
-
-                    if (!run.Step(context))
-                    {
-                        status = cancellationToken.IsCancellationRequested ? SolveStatus.Cancelled : status;
-                        break;
-                    }
-
-                    steps++;
-                    if (director.Score > bestScore)
-                    {
-                        bestScore = director.Score;
-                        context.BestScore = bestScore;
-                        SaveBest(director, best);
-                        unimproved = 0;
-                        _onBest?.Invoke(bestScore, watch.Elapsed);
-                        if (TargetReached(bestScore))
-                        {
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        unimproved++;
-                    }
-                }
+                var outcome = _workers == 1
+                    ? Search(_model, director, _seed, best, bestScore, watch, static () => false,
+                        score => _onBest?.Invoke(score, watch.Elapsed), cancellationToken)
+                    : SearchInParallel(best, bestScore, watch, cancellationToken);
+                (bestScore, steps, status) = outcome;
             }
         }
         catch
@@ -289,10 +265,254 @@ public sealed class Solver<TEntity, TValue>
         // Rebuild the engine state for the best assignment; the explanation comes from that state.
         var final = new ScoreDirector<TEntity, TValue>(_model);
         final.LoadAssignment(best);
+        if (final.Score != bestScore && _workers > 1)
+        {
+            throw RulesDependOnTheObject();
+        }
+
         var explanation = new ScoreExplanation(
             final.Score, _model.Constraints.Select(c => c.Name).ToArray(), final.Matches());
         return new SolveResult(bestScore, status, steps, watch.Elapsed, explanation);
     }
+
+    /// <summary>
+    /// The local search from the assignment <paramref name="director"/> holds. <paramref name="best"/> always holds the
+    /// best assignment so far, also when this throws; <paramref name="improved"/> is called after it was updated.
+    /// </summary>
+    private (HardSoftScore Score, long Steps, SolveStatus Status) Search(
+        ModelSnapshot<TEntity, TValue> model,
+        ScoreDirector<TEntity, TValue> director,
+        ulong seed,
+        int[] best,
+        HardSoftScore bestScore,
+        Stopwatch watch,
+        Func<bool> halted,
+        Action<HardSoftScore> improved,
+        CancellationToken cancellationToken)
+    {
+        var context = new SearchContext<TEntity, TValue>(
+            director, new MoveSelector<TEntity, TValue>(model, director), new Xoshiro256(seed), _fullAssert)
+        {
+            BestScore = bestScore,
+            StopRequested = () => cancellationToken.IsCancellationRequested || watch.Elapsed >= _timeLimit || halted(),
+        };
+        var run = (_acceptor ?? DefaultAcceptor()).CreateRun(bestScore);
+        long steps = 0;
+        long unimproved = 0;
+        double? timeProgress = null;
+        while (!(steps >= _stepLimit || unimproved >= _unimprovedStepLimit))
+        {
+            if (steps % ClockCheckInterval == 0)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return (bestScore, steps, SolveStatus.Cancelled);
+                }
+
+                if (watch.Elapsed >= _timeLimit || halted())
+                {
+                    break;
+                }
+
+                timeProgress = _timeLimit is { } limit && limit > TimeSpan.Zero ? watch.Elapsed / limit : null;
+            }
+
+            double? stepProgress = _stepLimit is > 0 ? (double)steps / _stepLimit.Value : null;
+            context.Progress = Solver.SearchProgress(timeProgress, stepProgress);
+
+            if (!run.Step(context))
+            {
+                return (bestScore, steps, cancellationToken.IsCancellationRequested ? SolveStatus.Cancelled : SolveStatus.Completed);
+            }
+
+            steps++;
+            if (director.Score > bestScore)
+            {
+                bestScore = director.Score;
+                context.BestScore = bestScore;
+                SaveBest(director, best);
+                unimproved = 0;
+                improved(bestScore);
+                if (TargetReached(bestScore))
+                {
+                    break;
+                }
+            }
+            else
+            {
+                unimproved++;
+            }
+        }
+
+        return (bestScore, steps, SolveStatus.Completed);
+    }
+
+    /// <summary>
+    /// One independent search per worker, each on copies of the entities. This thread only passes on improvements, so
+    /// that it alone touches the entities of the model and calls the callback.
+    /// </summary>
+    private (HardSoftScore Score, long Steps, SolveStatus Status) SearchInParallel(
+        int[] best, HardSoftScore bestScore, Stopwatch watch, CancellationToken cancellationToken)
+    {
+        var start = (int[])best.Clone();
+        var startScore = bestScore;
+        var models = Enumerable.Range(0, _workers).Select(_ => _model.WithEntities(CopyEntities())).ToArray();
+        var outcomes = new (HardSoftScore Score, long Steps, SolveStatus Status)[_workers];
+        var plans = new int[_workers][];
+
+        var gate = new object();                // guards the variables up to "failure"
+        var shared = (int[])best.Clone();
+        var sharedScore = bestScore;
+        var sharedAt = TimeSpan.Zero;
+        int running = _workers;
+        ExceptionDispatchInfo? failure = null;
+        bool halt = false;
+
+        void Work(int worker)
+        {
+            try
+            {
+                var director = new ScoreDirector<TEntity, TValue>(models[worker]);
+                director.LoadAssignment(start);
+                if (director.Score != startScore)
+                {
+                    throw RulesDependOnTheObject();
+                }
+
+                var plan = plans[worker] = (int[])start.Clone();
+                outcomes[worker] = Search(
+                    models[worker], director, WorkerSeed(worker), plan, startScore, watch, () => Volatile.Read(ref halt),
+                    score => Publish(score, plan), cancellationToken);
+                if (TargetReached(outcomes[worker].Score))
+                {
+                    Volatile.Write(ref halt, true);
+                }
+            }
+            catch (Exception exception)
+            {
+                Volatile.Write(ref halt, true);
+                lock (gate)
+                {
+                    failure ??= ExceptionDispatchInfo.Capture(exception);
+                }
+            }
+            finally
+            {
+                lock (gate)
+                {
+                    running--;
+                    Monitor.Pulse(gate);
+                }
+            }
+        }
+
+        void Publish(HardSoftScore score, int[] plan)
+        {
+            lock (gate)
+            {
+                if (score > sharedScore)
+                {
+                    sharedScore = score;
+                    sharedAt = watch.Elapsed;
+                    plan.CopyTo(shared, 0);
+                    Monitor.Pulse(gate);
+                }
+            }
+        }
+
+        var threads = new List<Thread>();
+        try
+        {
+            for (int i = 0; i < _workers; i++)
+            {
+                int worker = i;
+                var thread = new Thread(() => Work(worker)) { IsBackground = true, Name = $"Planwright worker {worker}" };
+                thread.Start();
+                threads.Add(thread);
+            }
+
+            while (true)
+            {
+                TimeSpan at;
+                lock (gate)
+                {
+                    while (running > 0 && failure is null && sharedScore <= bestScore)
+                    {
+                        Monitor.Wait(gate);
+                    }
+
+                    if (failure is not null || sharedScore <= bestScore)
+                    {
+                        break;
+                    }
+
+                    bestScore = sharedScore;
+                    at = sharedAt;
+                    shared.CopyTo(best, 0);
+                }
+
+                if (_onBest is not null)
+                {
+                    WriteToEntities(best);
+                    _onBest(bestScore, at);
+                }
+            }
+        }
+        finally
+        {
+            // After a normal end the workers are done already; otherwise a rule or the callback failed.
+            Volatile.Write(ref halt, true);
+            threads.ForEach(t => t.Join());
+        }
+
+        if (failure is not null)
+        {
+            shared.CopyTo(best, 0);
+            failure.Throw();
+        }
+
+        // Of equally good plans the one of the first worker, so that timing does not decide.
+        int winner = 0;
+        for (int i = 1; i < _workers; i++)
+        {
+            winner = outcomes[i].Score > outcomes[winner].Score ? i : winner;
+        }
+
+        plans[winner].CopyTo(best, 0);
+        return (outcomes[winner].Score, outcomes.Sum(o => o.Steps),
+            outcomes.Any(o => o.Status == SolveStatus.Cancelled) ? SolveStatus.Cancelled : SolveStatus.Completed);
+    }
+
+    /// <summary>The first worker searches exactly like a solver with one worker.</summary>
+    private ulong WorkerSeed(int worker) => _seed ^ unchecked((ulong)worker * 0xD1342543DE82EF95UL);
+
+    /// <summary>Shallow copies of the entities, after checking that a copy has its own planning variable.</summary>
+    private TEntity[] CopyEntities()
+    {
+        var copies = new TEntity[_model.Entities.Count];
+        for (int i = 0; i < copies.Length; i++)
+        {
+            var original = _model.Entities[i];
+            copies[i] = (TEntity)Solver.ShallowCopy(original);
+            var held = _model.Variable.Get(original);
+            var other = _model.Values.FirstOrDefault(v => !EqualityComparer<TValue>.Default.Equals(v, held), held);
+            _model.Variable.Set(copies[i], other);
+            if (!EqualityComparer<TValue>.Default.Equals(_model.Variable.Get(original), held))
+            {
+                _model.Variable.Set(original, held);
+                throw new InvalidOperationException(
+                    $"WithWorkers needs entities that store the planning variable themselves. Setting it on a copy of '{original}' changed the original.");
+            }
+
+            _model.Variable.Set(copies[i], held);
+        }
+
+        return copies;
+    }
+
+    private static InvalidOperationException RulesDependOnTheObject() => new(
+        "The rules give copies of the entities another score than the entities themselves, so WithWorkers cannot be used with them. " +
+        "Rules must look at the properties of an entity, not at which object it is; for example, do not use entities as dictionary keys.");
 
     /// <summary>
     /// Annealing finds its best plans at the end of a round and improves nothing for long stretches before that. A search

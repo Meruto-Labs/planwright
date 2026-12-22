@@ -179,6 +179,28 @@ The result is never worse than the completed starting plan, also when the search
 While `Solve` runs, the entities hold values that are being tried out. A program that shows the current plan meanwhile
 should solve on copies, as the LiveReplanning sample does. Inside `OnBestSolutionChanged` they hold the plan that is being reported.
 
+### Using several cores
+
+```csharp
+var result = Solver.Create(model)
+    .WithWorkers(8)
+    .TerminateAfter(TimeSpan.FromSeconds(5))
+    .Solve();
+```
+
+Every worker runs its own search with its own random moves, and the best plan of them is the result. With a step limit the
+result is the same every time and never worse than that of one worker. Three things to know:
+
+- The workers search on shallow copies of your entities. Rules must look at the properties of an entity, not at which object it is,
+  and the planning variable must be stored in the entity itself. `Solve` throws when it notices that this does not hold.
+- The rules are called from several threads at once, so they must not change shared data, not even a cache.
+- Use at most one worker per physical core. On a machine with 8 cores and 16 threads, 8 workers made 4.5 to 6 times as many steps in
+  total as one, on four different problems; 16 workers made hardly more.
+
+More workers help most when one search already has enough time. With a 3 second limit on 12 problems with 3 seeds each, 8 workers gave a better
+plan than one in 23 of 36 runs, an equal one in 5 and a worse one in 8, most of those on large rosters: each worker is slower
+than a search that has the machine to itself.
+
 ### Choosing an acceptor
 
 Most models need none. With a time or step limit the default is `Acceptor.SelfTuningAnnealing()`: it measures how much moves change
@@ -194,7 +216,7 @@ downhill directly. Annealing improves nothing for long stretches and would be st
 
 - One entity class with one planning variable. Two decisions can be combined into one value, as in the Timetabling sample.
 - The variable always has a value. Model "unassigned" or "day off" as an explicit value, like the waiting list in the LiveReplanning sample.
-- Single-threaded.
+- One thread unless you ask for more with `WithWorkers`; the workers search independently and do not split one search between them.
 - No routing or other list-shaped variables.
 
 ## Benchmarks
