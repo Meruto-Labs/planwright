@@ -11,8 +11,10 @@ public sealed class Group<TEntity, TKey>
         Members = members;
     }
 
+    /// <summary>What the members have in common.</summary>
     public TKey Key { get; }
 
+    /// <summary>Number of members; zero only for a key given to <c>IncludingKeys</c>.</summary>
     public int Count => Members.Count;
 
     /// <summary>

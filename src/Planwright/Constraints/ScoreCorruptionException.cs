@@ -14,5 +14,6 @@ public sealed class ScoreCorruptionException : Exception
         ConstraintName = constraintName;
     }
 
+    /// <summary>The constraint whose incremental score was wrong.</summary>
     public string ConstraintName { get; }
 }

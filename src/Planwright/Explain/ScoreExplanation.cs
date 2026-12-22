@@ -35,6 +35,7 @@ public sealed class ScoreExplanation
         Constraints = constraintNames.Select(n => new ConstraintSummary(n, totals[n].Score, totals[n].Count)).ToArray();
     }
 
+    /// <summary>The explained score: the sum of all matches.</summary>
     public HardSoftScore Score { get; }
 
     /// <summary>One entry per constraint in definition order, including constraints that contributed nothing.</summary>

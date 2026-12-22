@@ -46,12 +46,14 @@ public sealed class Solver<TEntity, TValue>
 
     internal Solver(ModelSnapshot<TEntity, TValue> model) => _model = model;
 
+    /// <summary>Sets the seed of the random moves; 0 without this call. See the class about reproducible results.</summary>
     public Solver<TEntity, TValue> WithSeed(ulong seed)
     {
         _seed = seed;
         return this;
     }
 
+    /// <summary>Replaces the default way of deciding which moves are kept; see <see cref="Acceptor"/>.</summary>
     public Solver<TEntity, TValue> WithAcceptor(Acceptor acceptor)
     {
         ArgumentNullException.ThrowIfNull(acceptor);
@@ -69,6 +71,7 @@ public sealed class Solver<TEntity, TValue>
         return this;
     }
 
+    /// <summary>Stops after this much time, construction included. Several terminations can be combined; the first one met stops the search.</summary>
     public Solver<TEntity, TValue> TerminateAfter(TimeSpan limit)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, TimeSpan.Zero);
@@ -84,6 +87,7 @@ public sealed class Solver<TEntity, TValue>
         return this;
     }
 
+    /// <summary>Stops after this many steps in a row without a better solution.</summary>
     public Solver<TEntity, TValue> TerminateAfterUnimprovedSteps(long steps)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(steps, 1);
@@ -316,7 +320,10 @@ public sealed class Solver<TEntity, TValue>
         var indexOf = new Dictionary<TValue, int>();
         for (int v = 0; v < _model.Values.Count; v++)
         {
-            indexOf.TryAdd(_model.Values[v], v);
+            if (_model.Values[v] is { } value)
+            {
+                indexOf.TryAdd(value, v);
+            }
         }
 
         var result = new int[_model.Entities.Count];
@@ -347,17 +354,20 @@ public sealed class SolveResult
     /// <summary>Score of the best assignment found; the entities hold that assignment.</summary>
     public HardSoftScore Score { get; }
 
+    /// <summary>Whether the search ran to a termination or was cancelled. Says nothing about the quality of the plan.</summary>
     public SolveStatus Status { get; }
 
     /// <summary>Number of local search steps performed.</summary>
     public long Steps { get; }
 
+    /// <summary>Time spent in <c>Solve</c>.</summary>
     public TimeSpan Elapsed { get; }
 
     /// <summary>Which constraints the best assignment breaks or satisfies, and where.</summary>
     public ScoreExplanation Explanation { get; }
 }
 
+/// <summary>How a solve ended.</summary>
 public enum SolveStatus
 {
     /// <summary>A termination condition was met.</summary>

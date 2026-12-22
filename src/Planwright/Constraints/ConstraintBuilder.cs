@@ -131,12 +131,16 @@ public sealed class EachConstraint<TEntity> : PendingConstraint<TEntity>
         return this;
     }
 
+    /// <summary>Subtracts <paramref name="weight"/> for every entity the constraint applies to. The weight must not be negative.</summary>
     public void Penalize(HardSoftScore weight) => Finish(Constant(weight), -1);
 
+    /// <summary>Subtracts what <paramref name="weight"/> returns for every entity the constraint applies to.</summary>
     public void Penalize(Func<TEntity, HardSoftScore> weight) => Finish(weight, -1);
 
+    /// <summary>Adds <paramref name="weight"/> for every entity the constraint applies to. The weight must not be negative.</summary>
     public void Reward(HardSoftScore weight) => Finish(Constant(weight), 1);
 
+    /// <summary>Adds what <paramref name="weight"/> returns for every entity the constraint applies to.</summary>
     public void Reward(Func<TEntity, HardSoftScore> weight) => Finish(weight, 1);
 
     private static Func<TEntity, HardSoftScore> Constant(HardSoftScore weight)
@@ -172,12 +176,16 @@ public abstract class PairConstraint<TEntity> : PendingConstraint<TEntity>
         return this;
     }
 
+    /// <summary>Subtracts <paramref name="weight"/> for every pair the constraint applies to. The weight must not be negative.</summary>
     public void Penalize(HardSoftScore weight) => Finish(Constant(weight), -1);
 
+    /// <summary>Subtracts what <paramref name="weight"/> returns for every pair the constraint applies to.</summary>
     public void Penalize(Func<TEntity, TEntity, HardSoftScore> weight) => Finish(weight, -1);
 
+    /// <summary>Adds <paramref name="weight"/> for every pair the constraint applies to. The weight must not be negative.</summary>
     public void Reward(HardSoftScore weight) => Finish(Constant(weight), 1);
 
+    /// <summary>Adds what <paramref name="weight"/> returns for every pair the constraint applies to.</summary>
     public void Reward(Func<TEntity, TEntity, HardSoftScore> weight) => Finish(weight, 1);
 
     private protected abstract void Finish(Func<TEntity, TEntity, HardSoftScore> weight, int sign);
@@ -236,8 +244,10 @@ public sealed class GroupConstraint<TEntity, TKey> : PendingConstraint<TEntity>
         return this;
     }
 
+    /// <summary>Subtracts what <paramref name="weight"/> returns for every group; return <see cref="HardSoftScore.Zero"/> for a group that is fine.</summary>
     public void Penalize(Func<Group<TEntity, TKey>, HardSoftScore> weight) => Finish(weight, -1);
 
+    /// <summary>Adds what <paramref name="weight"/> returns for every group.</summary>
     public void Reward(Func<Group<TEntity, TKey>, HardSoftScore> weight) => Finish(weight, 1);
 
     private void Finish(Func<Group<TEntity, TKey>, HardSoftScore> weight, int sign)
