@@ -339,7 +339,7 @@ internal sealed class SimulatedAnnealingAcceptor(double startTemperature, double
 
 /// <summary>
 /// Annealing with one temperature for hard and one for soft differences, both derived from a sample of moves. The
-/// factors were chosen on nine problems and then checked on twelve others.
+/// factors were chosen on problems of different kinds and sizes and then checked on eight others.
 /// </summary>
 internal sealed class SelfTuningAnnealingAcceptor : Acceptor
 {
@@ -353,10 +353,16 @@ internal sealed class SelfTuningAnnealingAcceptor : Acceptor
         private const int RefreshInterval = 64;
 
         private const double SoftStart = 0.2;               // times the mean soft loss
-        private const double SoftStartInfeasible = 1.0;     // the same while a hard rule is broken: soft losses matter less then
         private const double SoftEnd = 0.05;                // times a small soft loss
         private const double HardStart = 0.1;               // times a small hard loss
         private const double HardEnd = 0.05;
+
+        // While a hard rule is broken the search stays warmer, because a plan that cannot be used is worth little however
+        // cheap it is. The last part of the round cools the soft side after all, for problems without a feasible plan.
+        private const double InfeasibleSoftStart = 1.0;
+        private const double InfeasibleSoftHold = 0.8;      // share of the round before the soft side cools
+        private const double InfeasibleHardStart = 0.3;
+        private const double InfeasibleHardEnd = 0.1;
 
         private readonly List<double> _softLosses = [];     // of moves that leave the hard part as it is
         private readonly List<double> _mixedLosses = [];    // soft losses of the other moves
@@ -366,8 +372,8 @@ internal sealed class SelfTuningAnnealingAcceptor : Acceptor
         private long _roundStart, _roundLength = FirstRound;
         private double _finalFrom;                          // progress at which the final round started
         private bool _final;
-        private double _softStart, _softStartInfeasible, _softEnd, _hardStart, _hardEnd;
-        private double _soft, _softInfeasible, _hard;       // current temperatures
+        private double _meanSoftLoss, _smallSoftLoss, _smallHardLoss;
+        private double _soft, _hard, _infeasibleSoft, _infeasibleHard;      // current temperatures
 
         public override bool Step<TEntity, TValue>(SearchContext<TEntity, TValue> context)
         {
@@ -412,7 +418,9 @@ internal sealed class SelfTuningAnnealingAcceptor : Acceptor
         }
 
         private bool Accepts(double hard, double soft, bool feasible, Xoshiro256 rng) =>
-            rng.NextDouble() < Math.Exp((hard / _hard) + (Math.Min(soft, 0) / (feasible ? _soft : _softInfeasible)));
+            rng.NextDouble() < Math.Exp(feasible
+                ? (hard / _hard) + (Math.Min(soft, 0) / _soft)
+                : (hard / _infeasibleHard) + (Math.Min(soft, 0) / _infeasibleSoft));
 
         private void Record(double hard, double soft)
         {
@@ -444,13 +452,9 @@ internal sealed class SelfTuningAnnealingAcceptor : Acceptor
         {
             _tuned = true;
             var softLosses = _softLosses.Count > 0 ? _softLosses : _mixedLosses;
-            double mean = softLosses.Count > 0 ? softLosses.Average() : 1;
-            _softStart = SoftStart * mean;
-            _softStartInfeasible = SoftStartInfeasible * mean;
-            _softEnd = Math.Min(SoftEnd * Small(softLosses), _softStart);
-            double hardLoss = Small(_hardLosses);
-            _hardStart = HardStart * hardLoss;
-            _hardEnd = HardEnd * hardLoss;
+            _meanSoftLoss = softLosses.Count > 0 ? softLosses.Average() : 1;
+            _smallSoftLoss = Small(softLosses);
+            _smallHardLoss = Small(_hardLosses);
         }
 
         /// <summary>The 5% quantile: a small loss, but not one odd value.</summary>
@@ -463,9 +467,12 @@ internal sealed class SelfTuningAnnealingAcceptor : Acceptor
         /// <summary>Sets the temperatures for the given share of the round.</summary>
         private void Cool(double share)
         {
-            _soft = SimulatedAnnealingAcceptor.Temperature(_softStart, _softEnd, share);
-            _softInfeasible = SimulatedAnnealingAcceptor.Temperature(_softStartInfeasible, _softEnd, share);
-            _hard = SimulatedAnnealingAcceptor.Temperature(_hardStart, _hardEnd, share);
+            double softEnd = Math.Min(SoftEnd * _smallSoftLoss, SoftStart * _meanSoftLoss);
+            _soft = SimulatedAnnealingAcceptor.Temperature(SoftStart * _meanSoftLoss, softEnd, share);
+            _hard = SimulatedAnnealingAcceptor.Temperature(HardStart, HardEnd, share) * _smallHardLoss;
+            _infeasibleSoft = SimulatedAnnealingAcceptor.Temperature(
+                InfeasibleSoftStart * _meanSoftLoss, softEnd, (share - InfeasibleSoftHold) / (1 - InfeasibleSoftHold));
+            _infeasibleHard = SimulatedAnnealingAcceptor.Temperature(InfeasibleHardStart, InfeasibleHardEnd, share) * _smallHardLoss;
         }
     }
 }
