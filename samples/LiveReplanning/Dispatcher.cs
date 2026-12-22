@@ -133,11 +133,9 @@ public sealed class Dispatcher(long quickSteps)
                     .Penalize(g => HardSoftScore.OfSoft(g.Key == waiting ? 0 : g.Count * g.Count));
             });
 
-        // Tabu search, because the current plan usually is one that no single move improves. The default acceptor stays
-        // in such a plan; tabu search also makes room for a new job by first moving another one.
+        // Starting from the current plan also makes room for a new job by first moving another one.
         var result = Solver.Create(model)
             .WithSeed(1)
-            .WithAcceptor(Acceptor.Tabu())
             .StartFromCurrentValues()
             .TerminateAfterSteps(steps)
             .Solve(cancellationToken);

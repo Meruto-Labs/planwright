@@ -11,7 +11,7 @@ public abstract class Acceptor
     /// Late Acceptance Hill Climbing: a move is kept when the new score is at least as good as the current
     /// score or as the score <paramref name="historySize"/> steps ago. The default acceptor.
     /// </summary>
-    public static Acceptor LateAcceptance(int historySize = 400)
+    public static Acceptor LateAcceptance(int historySize = LateAcceptanceAcceptor.DefaultHistorySize)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(historySize, 1);
         return new LateAcceptanceAcceptor(historySize);
@@ -118,19 +118,35 @@ internal sealed class SearchContext<TEntity, TValue>(
     }
 }
 
-internal sealed class LateAcceptanceAcceptor(int historySize) : Acceptor
+/// <param name="historySize">How many steps back a score is compared with.</param>
+/// <param name="restarts">
+/// Whether a search that is stuck goes on from a few random moves away. Without it, a start that every move makes
+/// worse is never left, because the whole history holds the score of the start.
+/// </param>
+internal sealed class LateAcceptanceAcceptor(int historySize, bool restarts = false) : Acceptor
 {
-    internal override AcceptorRun CreateRun(HardSoftScore initialScore) => new Run(historySize, initialScore);
+    public const int DefaultHistorySize = 400;
+
+    internal override AcceptorRun CreateRun(HardSoftScore initialScore) => new Run(historySize, restarts, initialScore);
 
     private sealed class Run : AcceptorRun
     {
-        private readonly HardSoftScore[] _history;
-        private long _step;
+        private const int MaxPatience = 20_000;
+        private const int MaxKicks = 3;
 
-        public Run(int historySize, HardSoftScore initialScore)
+        private readonly HardSoftScore[] _history;
+        private readonly bool _restarts;
+        private long _step;
+        private HardSoftScore _lastScore;
+        private int _idle;              // steps since the score last changed
+        private int _kicks;             // moves still to be applied whatever they cost
+
+        public Run(int historySize, bool restarts, HardSoftScore initialScore)
         {
             _history = new HardSoftScore[historySize];
             Array.Fill(_history, initialScore);
+            _restarts = restarts;
+            _lastScore = initialScore;
         }
 
         public override bool Step<TEntity, TValue>(SearchContext<TEntity, TValue> context)
@@ -143,6 +159,18 @@ internal sealed class LateAcceptanceAcceptor(int historySize) : Acceptor
             var current = context.Director.Score;
             context.Apply(context.Move);
             var candidate = context.Director.Score;
+            if (_kicks > 0)
+            {
+                if (--_kicks == 0)
+                {
+                    Array.Fill(_history, candidate);
+                    _lastScore = candidate;
+                    _idle = 0;
+                }
+
+                return true;
+            }
+
             int slot = (int)(_step++ % _history.Length);
             if (candidate >= current || candidate >= _history[slot])
             {
@@ -154,8 +182,36 @@ internal sealed class LateAcceptanceAcceptor(int historySize) : Acceptor
                 _history[slot] = current;
             }
 
+            if (_restarts)
+            {
+                WatchForStandstill(context);
+            }
+
             return true;
         }
+
+        /// <summary>
+        /// Plans a few unconditional moves once the score has not changed for so long that nearly every single move
+        /// was probably tried. The solver keeps the best assignment, so nothing is lost.
+        /// </summary>
+        private void WatchForStandstill<TEntity, TValue>(SearchContext<TEntity, TValue> context)
+            where TEntity : class
+            where TValue : notnull
+        {
+            var score = context.Director.Score;
+            if (score != _lastScore)
+            {
+                _lastScore = score;
+                _idle = 0;
+            }
+            else if (++_idle >= Patience(context.Director.EntityCount, context.Director.ValueCount))
+            {
+                _kicks = 1 + context.Rng.NextInt(MaxKicks);
+            }
+        }
+
+        private int Patience(int entities, int values) =>
+            (int)Math.Clamp(2L * entities * values, 2L * _history.Length, Math.Max(MaxPatience, 2L * _history.Length));
     }
 }
 

@@ -49,6 +49,28 @@ public class StartFromCurrentValuesTests
     }
 
     [Fact]
+    public void DefaultAcceptor_LeavesAPlanThatEverySingleMoveMakesWorse()
+    {
+        // Both cells are due at the same time. Value 1 can do both, value 2 only cell 0, value 0 is the waiting list.
+        // Cell 0 is with value 1 and cell 1 waits. The way out: first move cell 0 to value 2 (worse: it was promised
+        // to value 1), then give cell 1 to value 1.
+        Cell[] cells = [new() { Day = 0, Value = Values[1] }, new() { Day = 1, Value = Values[0] }];
+        var model = PlanningModel.For<Cell, Val>(c => c.Value, cells, Values)
+            .Constraints(c =>
+            {
+                c.ForEach("Cannot do it").Where(x => x.Day == 1 && x.Value.Id == 2).Penalize(HardSoftScore.OfHard(1));
+                c.ForEachPair("At once", key: x => x.Value).Where((a, _) => a.Value.Id != 0).Penalize(HardSoftScore.OfHard(1));
+                c.ForEach("Waits").Where(x => x.Value.Id == 0).Penalize(HardSoftScore.OfSoft(100));
+                c.ForEach("Promise broken").Where(x => x.Day == 0 && x.Value.Id != 1).Penalize(HardSoftScore.OfSoft(10));
+            });
+
+        var result = Solver.Create(model).StartFromCurrentValues().WithSeed(1).WithFullAssert().TerminateAfterSteps(20_000).Solve();
+
+        Assert.Equal(HardSoftScore.OfSoft(-10), result.Score);
+        Assert.Equal(20_000, result.Steps);
+    }
+
+    [Fact]
     public void WithSteps_ImprovesTheCurrentPlan()
     {
         Cell[] cells = [new() { Day = 0, Value = Values[1] }, new() { Day = 1, Value = Values[2] }, new() { Day = 2 }];

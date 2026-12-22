@@ -4,7 +4,7 @@ namespace Planwright.Tests.Samples;
 
 public class LiveReplanningSampleTests
 {
-    private const long QuickSteps = 500;
+    private const long QuickSteps = 20_000;
     private const long EndlessSteps = long.MaxValue;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 

@@ -34,7 +34,7 @@ public sealed class Solver<TEntity, TValue>
 
     private readonly ModelSnapshot<TEntity, TValue> _model;
     private ulong _seed;
-    private Acceptor _acceptor = Acceptor.LateAcceptance();
+    private Acceptor? _acceptor;
     private bool _fullAssert;
     private bool _startFromCurrentValues;
     private TimeSpan? _timeLimit;
@@ -112,8 +112,10 @@ public sealed class Solver<TEntity, TValue>
     /// than the completed starting plan. For a value type, the default value counts as held when it is in the list.
     /// </summary>
     /// <remarks>
-    /// The default acceptor can get stuck in a plan that no single move improves and then only fills in what is missing.
-    /// <see cref="Acceptor.Tabu"/> and <see cref="Acceptor.SimulatedAnnealing"/> can leave such a plan.
+    /// A finished plan often is one that every single move makes worse. Unless <see cref="WithAcceptor"/> says otherwise,
+    /// the search leaves such a plan by applying a few random moves whenever it makes no progress; the best plan is kept.
+    /// An acceptor set with <see cref="WithAcceptor"/> is used as it is, and <see cref="Acceptor.LateAcceptance"/> can
+    /// then stay where it started.
     /// </remarks>
     public Solver<TEntity, TValue> StartFromCurrentValues()
     {
@@ -175,7 +177,8 @@ public sealed class Solver<TEntity, TValue>
                     BestScore = bestScore,
                     StopRequested = StopRequested,
                 };
-                var run = _acceptor.CreateRun(bestScore);
+                var acceptor = _acceptor ?? new LateAcceptanceAcceptor(LateAcceptanceAcceptor.DefaultHistorySize, restarts: _startFromCurrentValues);
+                var run = acceptor.CreateRun(bestScore);
                 long unimproved = 0;
                 double? timeProgress = null;
                 while (true)

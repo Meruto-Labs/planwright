@@ -16,7 +16,7 @@ if (demo)
     builder.Logging.ClearProviders();
 }
 
-builder.Services.AddSingleton(new Dispatcher(quickSteps: 2_000));
+builder.Services.AddSingleton(new Dispatcher(quickSteps: 100_000));
 var app = builder.Build();
 
 app.MapGet("/plan", (Dispatcher dispatcher) => dispatcher.Plan);
@@ -97,7 +97,7 @@ internal static class DemoDay
         await Step("10:00, the first jobs have started", client.PostAsJsonAsync("/clock", new { time = "10:00" }));
         await Step("New job at 10:30", client.PostAsJsonAsync("/jobs", new { start = "10:30", minutes = 60, skill = "heating" }));
         await Step("New job at 13:00, another job has to change hands", client.PostAsJsonAsync("/jobs", new { start = "13:00", minutes = 90, skill = "cooling" }));
-        await Step("New job at 13:30, two jobs change hands", client.PostAsJsonAsync("/jobs", new { start = "13:30", minutes = 90, skill = "cooling" }));
+        await Step("New job at 13:30, again a job changes hands", client.PostAsJsonAsync("/jobs", new { start = "13:30", minutes = 90, skill = "cooling" }));
         await Step("Another job at 13:30, a fifth one for four technicians", client.PostAsJsonAsync("/jobs", new { start = "13:30", minutes = 60, skill = "heating" }));
 
         using (var accepted = await client.PostAsync("/search", content: null))
