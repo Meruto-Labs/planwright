@@ -14,6 +14,8 @@
     <RepositoryUrl>https://github.com/Meruto-Labs/planwright</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReleaseNotes>https://github.com/Meruto-Labs/planwright/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <Copyright>Copyright (c) 2026 Meruto Labs</Copyright>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsAotCompatible>true</IsAotCompatible>
@@ -28,6 +30,7 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="icon.png" Pack="true" PackagePath="/" />
     <InternalsVisibleTo Include="Planwright.Tests" />
     <InternalsVisibleTo Include="Planwright.Benchmarks" />
     <InternalsVisibleTo Include="Planwright.Benchmarks.Tests" />

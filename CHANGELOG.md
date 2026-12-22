@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0
+
+The API is stable from here on: no breaking changes before 2.0. Code written for 0.2.0 compiles unchanged; packing the library checks that.
+
+- New: `PlanningModel.Allow((entity, value) => ...)` limits the values an entity may take. The search never tries the others. Pinned entities are exempt.
+- Changed: `StartFromCurrentValues()` with the default acceptor no longer gets stuck in a plan that every single move makes worse. Solving from scratch and acceptors set with `WithAcceptor` behave as before.
+- Changed: calling `Solve` on a solver that is already running throws an `InvalidOperationException`. Before, both runs wrote into the same entities.
+- Fixed: `HardSoftScore.ToString()` no longer depends on the culture; some cultures use another minus sign.
+- Fixed: `StartFromCurrentValues()` failed when the value list contained null.
+- Specified and tested: during `OnBestSolutionChanged` the entities hold the reported plan.
+- Every public member is documented; the package is marked as compatible with trimming and Native AOT and has an icon.
+- New [modelling guide](https://github.com/Meruto-Labs/planwright/blob/main/docs/guide.md), whose code is compiled and run by the tests.
+- Samples: Timetabling and LiveReplanning use `Allow`; LiveReplanning repairs with the default acceptor.
+
 ## 0.2.0
 
 - New: `StartFromCurrentValues()` repairs an existing plan instead of building a new one. Entities without a value, or with one that is no longer in the value list, get one first.

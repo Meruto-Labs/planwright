@@ -6,7 +6,14 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -18,3 +25,12 @@ jobs:
             11.0.x
       - run: dotnet build -c Release
       - run: dotnet test -c Release --no-build
+      # The last three end with an error when their own check of the plan fails.
+      - name: Run the samples
+        run: |
+          for sample in QuickStart ShiftRostering ServiceDispatch Timetabling RoomBooking; do
+            echo "== $sample"; dotnet run -c Release --no-build --project "samples/$sample"
+          done
+          echo "== LiveReplanning"; dotnet run -c Release --no-build --project samples/LiveReplanning -- --demo
+      # Includes the comparison of the public API with the last release.
+      - run: dotnet pack src/Planwright -c Release -o artifacts

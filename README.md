@@ -3,7 +3,8 @@
 A planning and scheduling solver for .NET. You describe the rules of your problem in plain C#;
 the solver searches for the best assignment and tells you which rules the result breaks, and where.
 
-**Status: 0.2, an early release.** It works and is measured (see Benchmarks), but the API will still change before 1.0.
+**Status: 1.0, a stable API.** Versions follow [semantic versioning](https://semver.org): code that compiles against 1.0 keeps compiling with every 1.x.
+The plan found for a given seed may differ between versions, because the search may improve.
 
 ```
 dotnet add package Planwright
@@ -130,6 +131,9 @@ The samples in this repository, each run with `dotnet run -c Release --project s
 
 The last three check their result with plain loops that use neither the solver nor its rules.
 
+How to express your own problem, from rest times and "nobody" to web applications, is in the
+[modelling guide](https://github.com/Meruto-Labs/planwright/blob/main/docs/guide.md).
+
 Questions and ideas are welcome in [Discussions](https://github.com/Meruto-Labs/planwright/discussions); bugs in [Issues](https://github.com/Meruto-Labs/planwright/issues).
 
 ## How it works
@@ -137,6 +141,7 @@ Questions and ideas are welcome in [Discussions](https://github.com/Meruto-Labs/
 - **Score.** A `HardSoftScore` has a hard and a soft part. Hard is compared first. A solution is feasible when hard is zero.
 - **Constraints** come in three shapes: per entity, per pair of entities that share a key, and per group of
   entities that share a key. Groups can be ordered (`orderBy`) and offer `Runs(...)` for rules about consecutive members.
+- **Allowed values.** `model.Allow((job, tech) => ...)` limits the values per entity. The others are never tried, so the result cannot contain them.
 - **Incremental scoring.** When a move changes one entity, only the pairs and groups that entity belongs to are recomputed.
 - **Search.** A greedy construction step, then local search with Late Acceptance (default), Tabu or Simulated Annealing.
 - **Explanation.** `result.Explanation` lists every constraint's total and every place a constraint contributed.
@@ -161,19 +166,19 @@ By default `Solve` builds a new plan and ignores the values the entities hold. T
 ```csharp
 var result = Solver.Create(model)
     .StartFromCurrentValues()              // entities without a (valid) value get one first
-    .WithAcceptor(Acceptor.Tabu())         // see below
     .TerminateAfter(TimeSpan.FromSeconds(1))
     .Solve(cancellationToken);
 ```
 
 The result is never worse than the completed starting plan, also when the search is cancelled. Two things to know:
 
-- A finished plan is often one that no single move improves. The default acceptor can get stuck there and then only
-  fills in what is missing; Tabu and Simulated Annealing also accept worse steps on the way to a better plan.
+- A finished plan is often one that every single move makes worse. When it makes no progress, the search therefore applies a few
+  random moves and goes on from there; the best plan is kept. An acceptor you set yourself is used as it is, and
+  `Acceptor.LateAcceptance()` can then stay where it started.
 - To keep changes small, add a rule that penalizes every entity whose value differs from the old one. `Pin` fixes what must not change at all.
 
 While `Solve` runs, the entities hold values that are being tried out. A program that shows the current plan meanwhile
-should solve on copies, as the LiveReplanning sample does.
+should solve on copies, as the LiveReplanning sample does. Inside `OnBestSolutionChanged` they hold the plan that is being reported.
 
 ### Choosing an acceptor
 
@@ -205,6 +210,7 @@ dotnet test -c Release
 ```
 
 Building requires the .NET SDK 11 or later. The package targets `net8.0`, `net9.0`, `net10.0` and `net11.0`, is tested on all four, and has no runtime dependencies.
+It is marked as compatible with trimming and Native AOT.
 
 ## License
 
