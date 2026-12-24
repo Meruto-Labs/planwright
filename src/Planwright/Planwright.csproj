@@ -7,8 +7,8 @@
     <PackageId>Planwright</PackageId>
     <Version>1.1.0</Version>
     <Authors>Meruto Labs</Authors>
-    <Description>A planning and scheduling solver for .NET. Describe the rules of a rostering, timetabling or assignment problem in plain C#; local search finds a good assignment and explains which rules the result breaks. No runtime dependencies.</Description>
-    <PackageTags>planning;scheduling;rostering;timetabling;optimization;solver;constraint;local-search;simulated-annealing;tabu-search</PackageTags>
+    <Description>A planning and scheduling solver for .NET. Describe the rules of a shift scheduling, rostering, timetabling or assignment problem in plain C#; local search finds a good assignment and explains which rules the result breaks. No runtime dependencies.</Description>
+    <PackageTags>planning;scheduling;shift-scheduling;rostering;timetabling;optimization;solver;constraint;local-search;simulated-annealing;tabu-search</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/Meruto-Labs/planwright</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Meruto-Labs/planwright</RepositoryUrl>

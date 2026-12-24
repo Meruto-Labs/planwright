@@ -12,6 +12,7 @@
     <Project Path="samples/ServiceDispatch/ServiceDispatch.csproj" />
     <Project Path="samples/ShiftRostering/ShiftRostering.csproj" />
     <Project Path="samples/Timetabling/Timetabling.csproj" />
+    <Project Path="samples/WeddingSeating/WeddingSeating.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Planwright.Benchmarks.Tests/Planwright.Benchmarks.Tests.csproj" />

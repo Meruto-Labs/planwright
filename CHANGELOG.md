@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- New sample: WeddingSeating.
+- The package description mentions shift scheduling, so that a search on nuget.org finds it.
+
 ## 1.1.0
 
 - New default search: with a time or step limit, `Solve` uses `Acceptor.SelfTuningAnnealing()`. It measures how much moves change the score and derives its temperatures from that. The API is unchanged, but the plan found for a given seed differs from 1.0. `WithAcceptor(Acceptor.LateAcceptance())` brings back the search of 1.0 for plans that are built from scratch.

@@ -126,10 +126,12 @@ The samples in this repository, each run with `dotnet run -c Release --project s
   two decisions made with one variable, whose values are the (time, room) pairs.
 - [RoomBooking](https://github.com/Meruto-Labs/planwright/tree/main/samples/RoomBooking): a week of 65 meetings in seven rooms, with seats, video equipment
   and a break between two meetings.
+- [WeddingSeating](https://github.com/Meruto-Labs/planwright/tree/main/samples/WeddingSeating): 80 wedding guests at eleven tables: households
+  stay together, some guests must not meet, others would like to.
 - [LiveReplanning](https://github.com/Meruto-Labs/planwright/tree/main/samples/LiveReplanning): an ASP.NET minimal API that replans a running day: new jobs arrive,
   started jobs are pinned, a search can be cancelled. Run it with `-- --demo` to play a day against its own API.
 
-The last three check their result with plain loops that use neither the solver nor its rules.
+The last four check their result with plain loops that use neither the solver nor its rules.
 
 How to express your own problem, from rest times and "nobody" to web applications, is in the
 [modelling guide](https://github.com/Meruto-Labs/planwright/blob/main/docs/guide.md).

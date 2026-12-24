@@ -15,6 +15,7 @@
     <Compile Include="../../samples/RoomBooking/Office.cs" Link="Samples/Office.cs" />
     <Compile Include="../../samples/ShiftRostering/RosterModel.cs" Link="Samples/RosterModel.cs" />
     <Compile Include="../../samples/Timetabling/School.cs" Link="Samples/School.cs" />
+    <Compile Include="../../samples/WeddingSeating/Wedding.cs" Link="Samples/Wedding.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Planwright/Planwright.csproj" />

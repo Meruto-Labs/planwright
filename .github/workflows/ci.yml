@@ -25,10 +25,10 @@ jobs:
             11.0.x
       - run: dotnet build -c Release
       - run: dotnet test -c Release --no-build
-      # The last three end with an error when their own check of the plan fails.
+      # The last four end with an error when their own check of the plan fails.
       - name: Run the samples
         run: |
-          for sample in QuickStart ShiftRostering ServiceDispatch Timetabling RoomBooking; do
+          for sample in QuickStart ShiftRostering ServiceDispatch Timetabling RoomBooking WeddingSeating; do
             echo "== $sample"; dotnet run -c Release --no-build --project "samples/$sample"
           done
           echo "== LiveReplanning"; dotnet run -c Release --no-build --project samples/LiveReplanning -- --demo
